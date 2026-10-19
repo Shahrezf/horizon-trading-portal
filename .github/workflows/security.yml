@@ -24,8 +24,10 @@ jobs:
           distribution: temurin
           java-version: 21
           cache: maven
+      - name: Make the Maven wrapper executable (commits from Windows drop the bit)
+        run: chmod +x mvnw
       - name: OWASP Dependency-Check (fails on CVSS >= 7)
-        run: mvn -B -ntp -Powasp verify -DskipTests
+        run: ./mvnw -B -ntp -Powasp verify -DskipTests
         env:
           NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
       - uses: actions/upload-artifact@v4

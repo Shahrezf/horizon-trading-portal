@@ -30,7 +30,7 @@ scripts/         One-off setup scripts
 
 - Docker Desktop
 - Node.js 22 (20+ works)
-- Java 21 (Temurin) and Maven 3.9
+- Java 21 (Temurin). Maven is not needed: the backend uses the Maven wrapper (`mvnw`)
 - Python 3.12
 - `pip install pre-commit` (for the git hooks)
 

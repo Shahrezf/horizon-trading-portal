@@ -10,7 +10,8 @@ the AI service directly.
 docker compose up -d db wiremock ai-service
 
 cd backend
-mvn spring-boot:run          # http://localhost:8080/api/v1/health
+./mvnw spring-boot:run      # Windows: mvnw spring-boot:run
+# then open http://localhost:8080/api/v1/health
 ```
 
 Swagger UI: http://localhost:8080/swagger-ui.html
@@ -18,14 +19,14 @@ Swagger UI: http://localhost:8080/swagger-ui.html
 ## Test and format
 
 ```bash
-mvn verify            # unit + Testcontainers integration tests (needs Docker running)
-mvn spotless:apply    # format with Google Java Format
-mvn spotless:check    # what CI runs
-mvn -Powasp verify    # OWASP Dependency-Check (slow; also runs weekly in CI)
+./mvnw verify            # unit + Testcontainers integration tests (needs Docker running)
+./mvnw spotless:apply    # format with Google Java Format
+./mvnw spotless:check    # what CI runs
+./mvnw -Powasp verify    # OWASP Dependency-Check (slow; also runs weekly in CI)
 ```
 
-**Maven wrapper:** the first person to set up locally runs `mvn -N wrapper:wrapper`
-and commits `mvnw`, `mvnw.cmd` and `.mvn/` so everyone uses the same Maven.
+**No Maven install needed.** Use the wrapper: `./mvnw` on Mac/Linux, `mvnw` on
+Windows. The first run downloads Maven 3.9.11 automatically. Only Java 21 is required.
 
 ## Structure
 

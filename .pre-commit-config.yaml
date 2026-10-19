@@ -38,7 +38,7 @@ repos:
         pass_filenames: false
       - id: backend-spotless
         name: spotless (backend)
-        entry: bash -c 'cd backend && mvn -q spotless:check'
+        entry: bash -c 'cd backend && ./mvnw -q spotless:check'
         language: system
         files: ^backend/.*\.java$
         pass_filenames: false

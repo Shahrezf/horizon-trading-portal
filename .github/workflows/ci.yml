@@ -58,10 +58,12 @@ jobs:
           distribution: temurin
           java-version: 21
           cache: maven
+      - name: Make the Maven wrapper executable (commits from Windows drop the bit)
+        run: chmod +x mvnw
       - name: Format check (Spotless / Google Java Format)
-        run: mvn -B -ntp spotless:check
+        run: ./mvnw -B -ntp spotless:check
       - name: Build and test (Testcontainers uses the runner's Docker)
-        run: mvn -B -ntp verify
+        run: ./mvnw -B -ntp verify
 
   ai-service:
     name: ai-service
