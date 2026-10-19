@@ -14,8 +14,8 @@
   },
   "dependencies": {
     "next": "15.5.4",
-    "react": "19.1.1",
-    "react-dom": "19.1.1"
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
   },
   "devDependencies": {
     "@eslint/eslintrc": "^3.3.1",
@@ -27,7 +27,7 @@
     "eslint-config-next": "15.5.4",
     "eslint-config-prettier": "^10.1.8",
     "openapi-typescript": "^7.9.1",
-    "prettier": "3.8.1",
+    "prettier": "3.9.10",
     "tailwindcss": "^4.1.13",
     "typescript": "^5.9.2"
   },
