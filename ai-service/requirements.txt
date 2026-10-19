@@ -1,0 +1,4 @@
+# Runtime dependencies (pinned). v2 adds pandas, scikit-learn and an LLM client.
+fastapi==0.116.1
+uvicorn[standard]==0.35.0
+pydantic==2.11.7

@@ -1,0 +1,98 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  frontend:
+    name: frontend
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install
+        # npm ci once package-lock.json is committed; npm install until then
+        run: if [ -f package-lock.json ]; then npm ci; else npm install; fi
+      - name: Lint
+        run: npm run lint
+      - name: Format check
+        run: npm run format:check
+      - name: Type check
+        run: npm run typecheck
+      - name: API types match docs/openapi.yaml (NFR-10)
+        run: |
+          npm run gen:api
+          git diff --exit-code -- src/lib/api/schema.d.ts || {
+            echo "::error::Generated API types are out of date. Run 'npm run gen:api' and commit."; exit 1; }
+      - name: Build
+        run: npm run build
+        env:
+          BACKEND_URL: http://localhost:8080
+      - name: Audit (high and critical block the merge)
+        run: npm audit --audit-level=high --omit=dev
+
+  backend:
+    name: backend
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: maven
+      - name: Format check (Spotless / Google Java Format)
+        run: mvn -B -ntp spotless:check
+      - name: Build and test (Testcontainers uses the runner's Docker)
+        run: mvn -B -ntp verify
+
+  ai-service:
+    name: ai-service
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ai-service
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: ai-service/requirements*.txt
+      - run: pip install -r requirements.txt -r requirements-dev.txt
+      - name: Lint and format (Ruff)
+        run: |
+          ruff check .
+          ruff format --check .
+      - name: Test
+        run: pytest
+      - name: Audit
+        run: pip-audit -r requirements.txt
+
+  secret-scan:
+    name: secret-scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

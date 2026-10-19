@@ -1,0 +1,35 @@
+name: Task
+description: A unit of work tied to a requirement (one issue per FR / NFR / TC or plan task)
+title: "[T##] "
+labels: ["task"]
+body:
+  - type: input
+    id: task
+    attributes:
+      label: Plan task ID
+      placeholder: T13
+  - type: input
+    id: requirements
+    attributes:
+      label: Requirement ID(s)
+      placeholder: FR-06, FR-08
+    validations:
+      required: true
+  - type: input
+    id: tests
+    attributes:
+      label: Test case ID(s)
+      placeholder: TC013, TC024, TC025
+  - type: input
+    id: depends
+    attributes:
+      label: Depends on
+      placeholder: "#12, #14"
+  - type: textarea
+    id: done
+    attributes:
+      label: Definition of done
+      value: |
+        - [ ] Code merged to main via reviewed PR
+        - [ ] Tests for the listed TC IDs pass in CI
+        - [ ] OpenAPI / README updated if behaviour changed

@@ -1,0 +1,25 @@
+name: Bug
+description: Something is broken
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened and what you expected
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+  - type: input
+    id: requirement
+    attributes:
+      label: Related requirement / test case
+      placeholder: FR-05 / TC012
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options: [frontend, backend, ai-service, database, ci, docs]

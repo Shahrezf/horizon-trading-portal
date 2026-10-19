@@ -1,0 +1,8 @@
+{
+  "request": { "method": "GET", "urlPath": "/coingecko/api/v3/ping" },
+  "response": {
+    "status": 200,
+    "headers": { "Content-Type": "application/json" },
+    "jsonBody": { "gecko_says": "(V3) To the Moon! (WireMock stub)" }
+  }
+}

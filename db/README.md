@@ -1,0 +1,29 @@
+# db
+
+PostgreSQL 16 (Docker locally, Neon in deployment). Schema changes happen
+**only** through numbered Flyway migrations in `migrations/`. The backend packages
+this folder onto its classpath and applies pending migrations on startup.
+
+## Rules
+
+- File names: `V<number>__<what>.sql`, e.g. `V2__core_schema.sql`, `V3__price_snapshots.sql`.
+- Never edit a migration that has been merged to `main`. Fix forward with a new one.
+- Tables and columns are `snake_case` and match the ERD (Figure 4), e.g. `holdings.asset_symbol`.
+- Money and quantities use `NUMERIC(20,8)` (crypto quantity) / `NUMERIC(18,2)` (cash). Never `float`.
+- Timestamps are `TIMESTAMPTZ`.
+- Any PR with a migration needs two approvals (Dev + Dmytro).
+
+## Planned for v1 (task T3, owner Dmytro)
+
+| Table              | Notes                                                                                                                         |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
+| `users`            | email unique, BCrypt/Argon2 hash, role (`TRADER`/`ADMIN`)                                                                     |
+| `refresh_sessions` | token **hash**, `replaced_by`, `revoked_at`, expiry (NFR-03)                                                                  |
+| `linked_accounts`  | Plaid item, **encrypted** access token (NFR-04)                                                                               |
+| `portfolios`       | one per user, `cash_balance`                                                                                                  |
+| `holdings`         | `portfolio_id` + `asset_symbol` unique, quantity                                                                              |
+| `trades`           | side, quantity, price, `idempotency_key` **unique** (FR-06, TC025)                                                            |
+| `audit_log`        | trades and security events (NFR-09)                                                                                           |
+| `price_snapshots`  | last good CoinGecko prices, fallback when rate limited (NFR-05, TC026). Not in the report's ERD; added by the tech stack plan |
+
+Version 2 adds `watchlist_items` and `ai_advisor_logs`.

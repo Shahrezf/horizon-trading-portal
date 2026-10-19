@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://horizon.local/contracts/advisor-v1.schema.json",
+  "title": "Horizon advisor contract v1 (Spring Boot <-> FastAPI)",
+  "description": "Mirrors ai-service/app/schemas.py. Change both in the same PR and bump the version for breaking changes.",
+  "$defs": {
+    "PricePoint": {
+      "type": "object",
+      "required": ["ts", "close"],
+      "properties": {
+        "ts": { "type": "string", "format": "date-time" },
+        "close": { "type": "number", "exclusiveMinimum": 0 },
+        "volume": { "type": ["number", "null"], "minimum": 0 }
+      },
+      "additionalProperties": false
+    },
+    "AdvisorRequest": {
+      "type": "object",
+      "required": ["request_id", "asset_symbol", "question"],
+      "properties": {
+        "request_id": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "asset_symbol": { "type": "string", "minLength": 1, "maxLength": 16 },
+        "question": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "prices": {
+          "type": "array",
+          "maxItems": 1000,
+          "items": { "$ref": "#/$defs/PricePoint" }
+        }
+      },
+      "additionalProperties": false
+    },
+    "Indicator": {
+      "type": "object",
+      "required": ["name", "value", "signal", "label"],
+      "properties": {
+        "name": {
+          "enum": ["momentum", "sma_crossover", "rsi", "volume", "volatility"]
+        },
+        "value": { "type": ["number", "null"] },
+        "signal": { "enum": ["bullish", "bearish", "neutral", "unknown"] },
+        "label": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    "AdvisorResponse": {
+      "type": "object",
+      "required": [
+        "contract_version",
+        "request_id",
+        "asset_symbol",
+        "explanation",
+        "indicators",
+        "source",
+        "disclaimer"
+      ],
+      "properties": {
+        "contract_version": { "const": "v1" },
+        "request_id": { "type": "string" },
+        "asset_symbol": { "type": "string" },
+        "explanation": { "type": "string" },
+        "indicators": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/Indicator" }
+        },
+        "source": { "enum": ["model", "llm", "template", "stub"] },
+        "disclaimer": { "type": "string", "minLength": 1 }
+      },
+      "additionalProperties": false
+    }
+  }
+}

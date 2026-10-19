@@ -1,0 +1,9 @@
+# Uses gitleaks' default rules, plus an allowlist for the placeholder env file.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Placeholder files with no real secrets"
+paths = [
+  '''\.env\.example$''',
+]

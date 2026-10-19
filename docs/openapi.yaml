@@ -1,0 +1,77 @@
+# Horizon backend API contract (NFR-10).
+# Source of truth for frontend types: `npm run gen:api` in /frontend.
+# Once endpoints exist, refresh this file from the running backend:
+#   curl http://localhost:8080/v3/api-docs.yaml -o docs/openapi.yaml
+# and commit it in the same PR as the endpoint change. Task T4 drafts the v1 endpoints.
+openapi: 3.0.1
+info:
+  title: Horizon API
+  version: v1
+  description: Practice-mode crypto trading portal. All money and trades are simulated.
+servers:
+  - url: /
+paths:
+  /api/v1/health:
+    get:
+      tags: [system]
+      operationId: health
+      summary: Liveness check (public)
+      responses:
+        "200":
+          description: Backend is up
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Health"
+  /api/v1/auth/csrf:
+    get:
+      tags: [auth]
+      operationId: csrf
+      summary: Issue the XSRF-TOKEN cookie (public)
+      description: >
+        Call once before the first state-changing request. The response sets a
+        JavaScript-readable XSRF-TOKEN cookie whose value goes in the X-XSRF-TOKEN header.
+      responses:
+        "200":
+          description: CSRF token issued
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CsrfToken"
+components:
+  schemas:
+    Health:
+      type: object
+      required: [status, service, apiVersion]
+      properties:
+        status:
+          type: string
+          example: UP
+        service:
+          type: string
+          example: horizon-backend
+        apiVersion:
+          type: string
+          example: v1
+    CsrfToken:
+      type: object
+      required: [headerName, token]
+      properties:
+        headerName:
+          type: string
+          example: X-XSRF-TOKEN
+        token:
+          type: string
+    ErrorResponse:
+      type: object
+      description: Shape every 4xx/5xx returns (400 includes fieldErrors).
+      required: [status, message]
+      properties:
+        status:
+          type: integer
+        message:
+          type: string
+        fieldErrors:
+          type: object
+          additionalProperties:
+            type: string

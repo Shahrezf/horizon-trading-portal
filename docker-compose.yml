@@ -1,0 +1,60 @@
+# One-command local stack:  docker compose up --build
+# The frontend runs on your machine with `npm run dev` (see README).
+name: horizon
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${DB_NAME:-horizon}
+      POSTGRES_USER: ${DB_USER:-horizon}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-change-me-local-only}
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-horizon} -d ${DB_NAME:-horizon}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DB_URL: jdbc:postgresql://db:5432/${DB_NAME:-horizon}
+      DB_USER: ${DB_USER:-horizon}
+      DB_PASSWORD: ${DB_PASSWORD:-change-me-local-only}
+      AI_SERVICE_URL: http://ai-service:8000
+      # Local dev points CoinGecko at WireMock so we never burn the monthly cap
+      COINGECKO_BASE_URL: http://wiremock:8080/coingecko/api/v3
+    ports:
+      - "8080:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  ai-service:
+    build:
+      context: ai-service
+    env_file:
+      - path: .env
+        required: false
+    ports:
+      - "8000:8000"
+
+  wiremock:
+    image: wiremock/wiremock:3.9.1
+    command: ["--global-response-templating"]
+    ports:
+      - "8089:8080"
+    volumes:
+      - ./infra/wiremock:/home/wiremock
+
+volumes:
+  pgdata:

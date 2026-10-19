@@ -1,0 +1,22 @@
+# Code owners are requested automatically as reviewers.
+# Replace the placeholder handles with each teammate's GitHub username,
+# then uncomment the lines. Lines with unknown users are ignored by GitHub.
+#
+# Dev Khimasia     -> @thewolfofdstreet
+# Dmytro Poliak    -> @DMYTRO_HANDLE
+# Shahrez Fateh    -> @SHAHREZ_HANDLE
+# Hersh Dhaliwal   -> @HERSH_HANDLE
+
+# Default: architecture owner
+*                                   @thewolfofdstreet
+
+# Security-sensitive areas need Dev AND Dmytro (see CONTRIBUTING.md)
+# /backend/src/main/java/**/auth/   @thewolfofdstreet @DMYTRO_HANDLE
+# /backend/src/main/java/**/trade/  @thewolfofdstreet @DMYTRO_HANDLE
+# /db/migrations/                   @thewolfofdstreet @DMYTRO_HANDLE
+
+# Frontend PRs are reviewed by Dmytro for correct API use
+# /frontend/                        @DMYTRO_HANDLE
+
+# Documentation can be reviewed by anyone
+# /docs/                            @HERSH_HANDLE
