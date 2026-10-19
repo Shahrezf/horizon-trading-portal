@@ -2,7 +2,7 @@
 #   docker build -f backend/Dockerfile .
 # On Render: Root Directory = (blank), Dockerfile Path = backend/Dockerfile
 
-FROM maven:3.9-eclipse-temurin-21 AS build
+FROM maven:3.9-eclipse-temurin-26 AS build
 WORKDIR /workspace
 COPY backend/pom.xml backend/pom.xml
 RUN mvn -B -q -f backend/pom.xml dependency:go-offline
