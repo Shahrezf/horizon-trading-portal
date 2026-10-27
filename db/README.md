@@ -15,14 +15,17 @@ this folder onto its classpath and applies pending migrations on startup.
 
 ## Planned for v1 (task T3, owner Dmytro)
 
+Columns marked **(contract)** are required by `docs/openapi.yaml`.
+
 | Table              | Notes                                                                                                                         |
 | ------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
-| `users`            | email unique, BCrypt/Argon2 hash, role (`TRADER`/`ADMIN`)                                                                     |
+| `users`            | email unique, BCrypt hash, `display_name` **(contract)**, role (`TRADER`/`ADMIN`)                                             |
 | `refresh_sessions` | token **hash**, `replaced_by`, `revoked_at`, expiry (NFR-03)                                                                  |
-| `linked_accounts`  | Plaid item, **encrypted** access token (NFR-04)                                                                               |
+| `linked_accounts`  | Plaid item and account id, **encrypted** access token (NFR-04), `institution_name`, `account_name`, `mask` **(contract)**     |
 | `portfolios`       | one per user, `cash_balance`                                                                                                  |
-| `holdings`         | `portfolio_id` + `asset_symbol` unique, quantity                                                                              |
-| `trades`           | side, quantity, price, `idempotency_key` **unique** (FR-06, TC025)                                                            |
+| `deposits`         | wallet funding history: `linked_account_id`, `amount`, `idempotency_key` **unique** **(contract)**                            |
+| `holdings`         | `portfolio_id` + `asset_symbol` unique, `quantity`, `average_cost` **(contract)**                                             |
+| `trades`           | side, quantity, price, total, `idempotency_key` **unique**, request hash to detect key reuse (FR-06, TC025)                   |
 | `audit_log`        | trades and security events (NFR-09)                                                                                           |
 | `price_snapshots`  | last good CoinGecko prices, fallback when rate limited (NFR-05, TC026). Not in the report's ERD; added by the tech stack plan |
 
