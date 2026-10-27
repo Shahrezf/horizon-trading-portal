@@ -1,3 +1,4 @@
+# Weekly update PRs. Major versions are ignored during the v1 build (see ADR 0001).
 version: 2
 updates:
   - package-ecosystem: npm
@@ -8,6 +9,10 @@ updates:
       frontend-minor:
         update-types: [minor, patch]
     commit-message: { prefix: "chore(deps)" }
+    ignore:
+      # v1 build: major upgrades are a deliberate team decision, not a bot PR
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: maven
     directory: /backend
@@ -17,19 +22,35 @@ updates:
       backend-minor:
         update-types: [minor, patch]
     commit-message: { prefix: "chore(deps)" }
+    ignore:
+      # v1 build: major upgrades are a deliberate team decision, not a bot PR
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: pip
     directory: /ai-service
     schedule: { interval: weekly, day: monday }
     open-pull-requests-limit: 5
     commit-message: { prefix: "chore(deps)" }
+    ignore:
+      # v1 build: major upgrades are a deliberate team decision, not a bot PR
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: weekly, day: monday }
     commit-message: { prefix: "chore(ci)" }
+    ignore:
+      # v1 build: major upgrades are a deliberate team decision, not a bot PR
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: docker
     directories: ["/backend", "/ai-service"]
     schedule: { interval: weekly, day: monday }
     commit-message: { prefix: "chore(docker)" }
+    ignore:
+      # v1 build: major upgrades are a deliberate team decision, not a bot PR
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]

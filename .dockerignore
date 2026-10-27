@@ -1,0 +1,17 @@
+# Build context for backend/Dockerfile is the repo root; keep it small.
+.git
+.github
+**/node_modules
+frontend/.next
+frontend/out
+backend/target
+ai-service/.venv
+**/__pycache__
+**/.pytest_cache
+**/.ruff_cache
+.env
+.env.*
+!.env.example
+docs
+infra
+*.md

@@ -1,11 +1,13 @@
 name: Dependency security
 
-# OWASP Dependency-Check is slow (it downloads the NVD database), so it runs
-# weekly and on demand instead of on every PR. Add an NVD_API_KEY repo secret
-# (free from https://nvd.nist.gov/developers/request-an-api-key) to speed it up.
+# OWASP Dependency-Check downloads the whole NVD database, which takes hours
+# (and usually fails) without an API key. It is manual-only for now:
+#   Actions > Dependency security > Run workflow
+# To make it weekly again: add an NVD_API_KEY repo secret (free from
+# https://nvd.nist.gov/developers/request-an-api-key), then restore:
+#   schedule:
+#     - cron: "0 14 * * 1" # Mondays 07:00 Pacific
 on:
-  schedule:
-    - cron: "0 14 * * 1" # Mondays 07:00 Pacific
   workflow_dispatch:
 
 permissions:
@@ -14,6 +16,7 @@ permissions:
 jobs:
   owasp-backend:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     defaults:
       run:
         working-directory: backend

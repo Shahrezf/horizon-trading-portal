@@ -17,7 +17,7 @@ The Software Development plan is the newer document, so it wins unless noted.
 Other baseline choices:
 
 - Spring Boot 3.5 / Java 21, Maven (with wrapper to be added by first local setup).
-- Next.js 15.5 App Router with `src/`; `next lint` is deprecated, so ESLint runs directly.
+- Next.js 16.4 App Router with `src/`; `next lint` was removed in Next 16, so ESLint runs directly. (Started on 15.5.4; moved to 16.4.2 for CVE-2025-66478 and the PostCSS advisories.)
 - CSRF: `CookieCsrfTokenRepository.withHttpOnlyFalse()`. The CSRF cookie is the one
   cookie JavaScript can read, by design; auth cookies stay HttpOnly (NFR-01).
 - `require_code_owner_reviews` stays off until every teammate's GitHub handle is
