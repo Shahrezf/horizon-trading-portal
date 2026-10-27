@@ -1,77 +1,966 @@
-# Horizon backend API contract (NFR-10).
-# Source of truth for frontend types: `npm run gen:api` in /frontend.
-# Once endpoints exist, refresh this file from the running backend:
-#   curl http://localhost:8080/v3/api-docs.yaml -o docs/openapi.yaml
-# and commit it in the same PR as the endpoint change. Task T4 drafts the v1 endpoints.
-openapi: 3.0.1
+# Horizon backend API contract, version 1 (task T4, NFR-10).
+#
+# This file is the agreement between the frontend and the backend. Both sides
+# build against it at the same time: the frontend generates its TypeScript types
+# from it (`npm run gen:api` in /frontend) and the backend implements it.
+#
+# Rules:
+# - Any endpoint change updates this file in the SAME pull request.
+# - Once the backend implements an endpoint, compare against the generated spec:
+#     curl http://localhost:8080/v3/api-docs.yaml
+# - Money and quantities are DECIMAL STRINGS ("65000.00", "0.01500000"), never JSON
+#   numbers, so no precision is lost (BigDecimal in Java, NUMERIC in Postgres).
+#   Spring: serialise BigDecimal as a string (e.g. @JsonFormat(shape = STRING)).
+# - Out of scope for v1 (added in v2): watchlist (FR-09), AI advisor (FR-10, FR-11),
+#   admin audit view and demo reset (FR-12).
+openapi: 3.0.3
 info:
   title: Horizon API
-  version: v1
-  description: Practice-mode crypto trading portal. All money and trades are simulated.
+  version: 1.0.0-draft
+  description: |
+    Practice-mode crypto trading portal. All money and trades are simulated and
+    nothing returned by this API is financial advice (NFR-08).
+
+    ## Authentication (FR-01, NFR-01 to NFR-03)
+    The browser never handles tokens. Login and register set two HttpOnly, Secure,
+    SameSite=Lax cookies:
+
+    | Cookie | Lifetime | Path | Purpose |
+    |---|---|---|---|
+    | `access_token` | 15 minutes | `/api` | Short-lived JWT sent on every API call |
+    | `refresh_token` | 7 days | `/api/v1/auth` | Opaque token; only its hash is stored (`refresh_sessions`) |
+
+    When a call returns 401 with code `UNAUTHENTICATED`, the client calls
+    `POST /api/v1/auth/refresh` once and retries. If refresh also returns 401, the
+    user is sent to /login. Reusing an already-rotated refresh token revokes the
+    whole session (code `SESSION_REVOKED`, TC005).
+
+    ## CSRF (NFR-02)
+    Every POST, PUT, PATCH and DELETE must send the `X-XSRF-TOKEN` header with the
+    value of the `XSRF-TOKEN` cookie. Call `GET /api/v1/auth/csrf` once to get the
+    cookie. Missing or wrong token: 403 `CSRF_INVALID`, logged as a security event (TC004).
+
+    ## Errors
+    Every 4xx and 5xx response uses the `ErrorResponse` shape. Validation errors
+    (400) include `fieldErrors` keyed by field name, so the UI can show the message
+    under the right input (TC001, TC009).
+
+    ## Market data freshness (NFR-05)
+    Market responses include `freshness`. When CoinGecko is rate limited the
+    backend serves cache, then saved snapshots, then mock data, and marks it
+    `stale: true`. The UI shows a stale badge and trading is refused while the
+    price is stale (TC012, TC026).
 servers:
   - url: /
+    description: Same origin. The Next.js rewrite forwards /api/* to Spring Boot.
+tags:
+  - name: system
+  - name: auth
+    description: FR-01, NFR-01 to NFR-03
+  - name: bank
+    description: Plaid Sandbox mock bank link (FR-02, NFR-04)
+  - name: wallet
+    description: Practice wallet funding (FR-03)
+  - name: market
+    description: Live crypto prices and charts with fallback (FR-05, NFR-05)
+  - name: trades
+    description: Simulated trading, order review and receipts (FR-06 to FR-08)
+  - name: portfolio
+    description: Portfolio dashboard (FR-04)
+
+# Default: every operation needs a session cookie. Public operations override this.
+security:
+  - cookieAuth: []
+
 paths:
+  # ---------------------------------------------------------------- system
   /api/v1/health:
     get:
       tags: [system]
       operationId: health
-      summary: Liveness check (public)
+      summary: Liveness check
+      security: []
       responses:
         "200":
           description: Backend is up
           content:
             application/json:
-              schema:
-                $ref: "#/components/schemas/Health"
+              schema: { $ref: "#/components/schemas/Health" }
+
+  # ------------------------------------------------------------------ auth
   /api/v1/auth/csrf:
     get:
       tags: [auth]
-      operationId: csrf
-      summary: Issue the XSRF-TOKEN cookie (public)
-      description: >
-        Call once before the first state-changing request. The response sets a
-        JavaScript-readable XSRF-TOKEN cookie whose value goes in the X-XSRF-TOKEN header.
+      operationId: getCsrfToken
+      summary: Issue the XSRF-TOKEN cookie
+      description: Call once before the first state-changing request. Public.
+      security: []
       responses:
         "200":
-          description: CSRF token issued
+          description: CSRF cookie set
+          headers:
+            Set-Cookie:
+              description: "`XSRF-TOKEN` (readable by JavaScript by design)"
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CsrfToken" }
+
+  /api/v1/auth/register:
+    post:
+      tags: [auth]
+      operationId: register
+      summary: Create an account and sign in
+      description: |
+        Creates the user, an empty portfolio (cash 0.00) and a session. The user
+        lands in onboarding next (link bank, fund wallet).
+      security:
+        - csrfToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RegisterRequest" }
+      responses:
+        "201":
+          description: Account created and signed in
+          headers:
+            Set-Cookie:
+              description: "`access_token` and `refresh_token` (HttpOnly)"
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CurrentUser" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "403": { $ref: "#/components/responses/CsrfInvalid" }
+        "409":
+          description: Email already registered (code `EMAIL_TAKEN`)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+
+  /api/v1/auth/login:
+    post:
+      tags: [auth]
+      operationId: login
+      summary: Sign in (TC001, TC002)
+      security:
+        - csrfToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LoginRequest" }
+      responses:
+        "200":
+          description: Signed in. Use `onboarding` to decide between /onboarding and /dashboard.
+          headers:
+            Set-Cookie:
+              description: "`access_token` and `refresh_token` (HttpOnly)"
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CurrentUser" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401":
+          description: Wrong email or password (code `INVALID_CREDENTIALS`). Same message for both, to avoid revealing which emails exist.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+        "403": { $ref: "#/components/responses/CsrfInvalid" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+
+  /api/v1/auth/refresh:
+    post:
+      tags: [auth]
+      operationId: refreshSession
+      summary: Rotate the refresh token and issue a new access token (NFR-03)
+      description: |
+        Authenticated by the `refresh_token` cookie, not the access token, so it is
+        public in the security config. The old refresh token is marked replaced.
+        Presenting a token that was already replaced revokes the session (TC005).
+      security:
+        - csrfToken: []
+      responses:
+        "204":
+          description: New cookies set
+          headers:
+            Set-Cookie:
+              description: New `access_token` and `refresh_token`
+              schema: { type: string }
+        "401":
+          description: Missing, expired or revoked refresh token (`UNAUTHENTICATED` or `SESSION_REVOKED`). Cookies are cleared.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+        "403": { $ref: "#/components/responses/CsrfInvalid" }
+
+  /api/v1/auth/logout:
+    post:
+      tags: [auth]
+      operationId: logout
+      summary: Sign out and revoke the refresh session (TC006)
+      description: Safe to call when already signed out. Always clears the cookies.
+      security:
+        - csrfToken: []
+      responses:
+        "204":
+          description: Signed out, cookies cleared
+        "403": { $ref: "#/components/responses/CsrfInvalid" }
+
+  /api/v1/auth/me:
+    get:
+      tags: [auth]
+      operationId: getCurrentUser
+      summary: Current user and onboarding progress
+      description: Used by the route guard on page load. 401 means not signed in (TC003).
+      responses:
+        "200":
+          description: Signed-in user
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CurrentUser" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  # ------------------------------------------------------------------ bank
+  /api/v1/bank/link-token:
+    post:
+      tags: [bank]
+      operationId: createLinkToken
+      summary: Create a Plaid Link token to open Plaid Link in the browser
+      security:
+        - cookieAuth: []
+          csrfToken: []
+      responses:
+        "200":
+          description: Link token for Plaid Link (Sandbox)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LinkToken" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/CsrfInvalid" }
+        "502": { $ref: "#/components/responses/UpstreamError" }
+
+  /api/v1/bank/accounts:
+    get:
+      tags: [bank]
+      operationId: listLinkedAccounts
+      summary: List the user's linked mock bank accounts
+      responses:
+        "200":
+          description: Linked accounts (never includes Plaid tokens)
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/CsrfToken"
+                type: array
+                items: { $ref: "#/components/schemas/LinkedAccount" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    post:
+      tags: [bank]
+      operationId: linkBankAccount
+      summary: Exchange the Plaid public token and save the linked account (TC007, TC031)
+      description: |
+        The backend exchanges the public token for an access token, encrypts it
+        (AES-GCM) and stores it in `linked_accounts`. The access token is never
+        returned to the browser (NFR-04). On failure nothing is saved.
+      security:
+        - cookieAuth: []
+          csrfToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LinkBankRequest" }
+      responses:
+        "201":
+          description: Account linked
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LinkedAccount" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/CsrfInvalid" }
+        "502": { $ref: "#/components/responses/UpstreamError" }
+
+  # ---------------------------------------------------------------- wallet
+  /api/v1/wallet/deposits:
+    post:
+      tags: [wallet]
+      operationId: fundWallet
+      summary: Move mock funds from a linked account into the practice wallet (TC008, TC009)
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      security:
+        - cookieAuth: []
+          csrfToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DepositRequest" }
+      responses:
+        "201":
+          description: Wallet funded
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Deposit" }
+        "200":
+          description: Same Idempotency-Key replayed. Returns the original deposit; no second deposit is made.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Deposit" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/CsrfInvalid" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/IdempotencyConflict" }
+
+  # ---------------------------------------------------------------- market
+  /api/v1/market/assets:
+    get:
+      tags: [market]
+      operationId: listAssets
+      summary: Prices for all tracked coins
+      description: Served from the backend cache (one batched CoinGecko call), never fetched per user.
+      responses:
+        "200":
+          description: Tracked assets with current prices
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AssetList" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /api/v1/market/assets/{symbol}:
+    get:
+      tags: [market]
+      operationId: getAsset
+      summary: Price and market stats for one coin (TC011)
+      parameters:
+        - $ref: "#/components/parameters/Symbol"
+      responses:
+        "200":
+          description: Asset detail
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AssetDetail" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/v1/market/assets/{symbol}/ohlc:
+    get:
+      tags: [market]
+      operationId: getAssetOhlc
+      summary: Candlestick data for the chart
+      parameters:
+        - $ref: "#/components/parameters/Symbol"
+        - name: days
+          in: query
+          description: Time range. CoinGecko returns 30-minute candles for 1 day, 4-hour for 7 to 30 days, 4-day for 90 days.
+          schema:
+            type: integer
+            enum: [1, 7, 30, 90]
+            default: 7
+      responses:
+        "200":
+          description: Candles, oldest first
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OhlcSeries" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  # ---------------------------------------------------------------- trades
+  /api/v1/trades/preview:
+    post:
+      tags: [trades]
+      operationId: previewTrade
+      summary: Order review data, without executing (FR-07, TC013)
+      description: |
+        Returns what the trade would do at the current server price. Shown in the
+        order review modal. Nothing is saved. The executed price may differ slightly
+        if the price moves before confirmation.
+      security:
+        - cookieAuth: []
+          csrfToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TradeRequest" }
+      responses:
+        "200":
+          description: Order preview
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TradePreview" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/CsrfInvalid" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/PriceStale" }
+        "422": { $ref: "#/components/responses/TradeRejected" }
+
+  /api/v1/trades:
+    post:
+      tags: [trades]
+      operationId: executeTrade
+      summary: Execute a simulated buy or sell (FR-06, FR-08)
+      description: |
+        Runs in one database transaction with row locks on the portfolio and
+        holding (TC024). The price always comes from the backend market service,
+        never from the client. Writes the trade, updates cash and holding, and adds
+        an audit_log row. Any failure rolls everything back (TC029).
+
+        The client generates one `Idempotency-Key` (UUID v4) when the order review
+        opens and reuses it for retries and double-clicks. Same key and same body
+        returns the original receipt with 200 (TC025).
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      security:
+        - cookieAuth: []
+          csrfToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TradeRequest" }
+      responses:
+        "201":
+          description: Trade executed. Receipt returned.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TradeReceipt" }
+        "200":
+          description: Same Idempotency-Key replayed. Original receipt returned; no second trade.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TradeReceipt" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/CsrfInvalid" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: |
+            `PRICE_STALE` (market data is stale, TC026) or `IDEMPOTENCY_KEY_REUSED`
+            (same key sent with a different body).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+        "422": { $ref: "#/components/responses/TradeRejected" }
+    get:
+      tags: [trades]
+      operationId: listTrades
+      summary: The user's trade history, newest first
+      description: The API is in v1; the trade history screen is a v2 view.
+      parameters:
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 0, default: 0 }
+        - name: size
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        "200":
+          description: One page of trades
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TradePage" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /api/v1/trades/{tradeId}:
+    get:
+      tags: [trades]
+      operationId: getTrade
+      summary: One trade receipt (for reloading the receipt page)
+      parameters:
+        - name: tradeId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Trade receipt
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TradeReceipt" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404":
+          description: No such trade for this user. Other users' trades also return 404, never 403.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+
+  # ------------------------------------------------------------- portfolio
+  /api/v1/portfolio:
+    get:
+      tags: [portfolio]
+      operationId: getPortfolio
+      summary: Portfolio dashboard data (FR-04, TC010, TC023)
+      description: Cash, holdings valued at current prices, and total value. The watchlist card stays empty until v2.
+      responses:
+        "200":
+          description: The signed-in user's portfolio
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Portfolio" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
 components:
+  securitySchemes:
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: access_token
+      description: HttpOnly JWT cookie set by login/register/refresh. Sent automatically by the browser.
+    csrfToken:
+      type: apiKey
+      in: header
+      name: X-XSRF-TOKEN
+      description: Copy of the XSRF-TOKEN cookie. Required on every state-changing request.
+
+  parameters:
+    Symbol:
+      name: symbol
+      in: path
+      required: true
+      description: Coin ticker, case-insensitive (e.g. BTC, eth)
+      schema: { type: string, pattern: "^[A-Za-z0-9]{2,10}$", example: BTC }
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: Client-generated UUID v4, one per intended action. Stored with the record (unique).
+      schema: { type: string, format: uuid }
+
+  responses:
+    ValidationError:
+      description: Invalid input (code `VALIDATION_FAILED`). `fieldErrors` says which field and why.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorResponse" }
+          example:
+            status: 400
+            code: VALIDATION_FAILED
+            message: Some fields need attention.
+            fieldErrors:
+              password: Password is required.
+    Unauthorized:
+      description: Not signed in or session expired (code `UNAUTHENTICATED`). Try refresh once, then go to /login.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorResponse" }
+    CsrfInvalid:
+      description: Missing or wrong X-XSRF-TOKEN (code `CSRF_INVALID`). Logged as a security event.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorResponse" }
+    NotFound:
+      description: Resource does not exist or does not belong to this user (code `NOT_FOUND`, `UNKNOWN_ASSET` or `ACCOUNT_NOT_FOUND`)
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorResponse" }
+    RateLimited:
+      description: Too many attempts (code `RATE_LIMITED`). See Retry-After.
+      headers:
+        Retry-After:
+          schema: { type: integer }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorResponse" }
+    IdempotencyConflict:
+      description: Idempotency-Key already used with a different request body (code `IDEMPOTENCY_KEY_REUSED`)
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorResponse" }
+    PriceStale:
+      description: Market data is stale, trading is paused until it refreshes (code `PRICE_STALE`, TC026)
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorResponse" }
+    TradeRejected:
+      description: Trade not allowed (code `INSUFFICIENT_FUNDS` or `INSUFFICIENT_HOLDINGS`, TC015). No trade is recorded.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorResponse" }
+          example:
+            status: 422
+            code: INSUFFICIENT_FUNDS
+            message: You don't have enough practice cash for this order.
+    UpstreamError:
+      description: Plaid Sandbox failed (code `PLAID_ERROR`). Nothing was saved; the user can retry.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorResponse" }
+
   schemas:
+    # ------------------------------------------------------------ shared
+    Money:
+      type: string
+      description: Decimal string, 2 decimal places, USD
+      pattern: "^-?\\d+\\.\\d{2}$"
+      example: "10000.00"
+    Price:
+      type: string
+      description: Decimal string, up to 8 decimal places, USD
+      pattern: "^\\d+(\\.\\d{1,8})?$"
+      example: "65012.34"
+    Quantity:
+      type: string
+      description: Crypto quantity as a decimal string, up to 8 decimal places
+      pattern: "^\\d+(\\.\\d{1,8})?$"
+      example: "0.01500000"
+    Percent:
+      type: string
+      description: Percentage as a decimal string (1.25 means +1.25%)
+      pattern: "^-?\\d+(\\.\\d{1,4})?$"
+      example: "-0.8000"
+    Side:
+      type: string
+      enum: [BUY, SELL]
+    Freshness:
+      type: object
+      required: [stale, source, asOf]
+      properties:
+        stale:
+          type: boolean
+          description: True when the price is past its TTL. Show the stale badge; trading is refused.
+        source:
+          type: string
+          enum: [live, cache, snapshot, mock]
+          description: Where the data came from (NFR-05 fallback order is live, cache, snapshot, mock)
+        asOf:
+          type: string
+          format: date-time
+          description: When the price was last fetched from CoinGecko
+    ErrorResponse:
+      type: object
+      required: [status, code, message]
+      properties:
+        status:
+          type: integer
+          example: 400
+        code:
+          type: string
+          description: Stable machine-readable code. The UI switches on this, not on `message`.
+          enum:
+            - VALIDATION_FAILED
+            - UNAUTHENTICATED
+            - SESSION_REVOKED
+            - INVALID_CREDENTIALS
+            - EMAIL_TAKEN
+            - CSRF_INVALID
+            - FORBIDDEN
+            - NOT_FOUND
+            - UNKNOWN_ASSET
+            - ACCOUNT_NOT_FOUND
+            - RATE_LIMITED
+            - PLAID_ERROR
+            - INSUFFICIENT_FUNDS
+            - INSUFFICIENT_HOLDINGS
+            - PRICE_STALE
+            - IDEMPOTENCY_KEY_REUSED
+            - INTERNAL_ERROR
+        message:
+          type: string
+          description: Plain-language message safe to show the user
+        fieldErrors:
+          type: object
+          additionalProperties: { type: string }
+          description: Field name to message, only for VALIDATION_FAILED
+        traceId:
+          type: string
+          description: Correlates with backend logs; show in support/debug views only
+
+    # -------------------------------------------------------------- system
     Health:
       type: object
       required: [status, service, apiVersion]
       properties:
-        status:
-          type: string
-          example: UP
-        service:
-          type: string
-          example: horizon-backend
-        apiVersion:
-          type: string
-          example: v1
+        status: { type: string, example: UP }
+        service: { type: string, example: horizon-backend }
+        apiVersion: { type: string, example: v1 }
+
+    # ---------------------------------------------------------------- auth
     CsrfToken:
       type: object
       required: [headerName, token]
       properties:
-        headerName:
-          type: string
-          example: X-XSRF-TOKEN
-        token:
-          type: string
-    ErrorResponse:
+        headerName: { type: string, example: X-XSRF-TOKEN }
+        token: { type: string }
+    RegisterRequest:
       type: object
-      description: Shape every 4xx/5xx returns (400 includes fieldErrors).
-      required: [status, message]
+      required: [email, password, displayName]
       properties:
-        status:
-          type: integer
-        message:
+        email:
           type: string
-        fieldErrors:
-          type: object
-          additionalProperties:
-            type: string
+          format: email
+          maxLength: 254
+        password:
+          type: string
+          minLength: 8
+          maxLength: 128
+          description: At least 8 characters. Hashed with BCrypt; never logged or returned.
+        displayName:
+          type: string
+          minLength: 1
+          maxLength: 50
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email: { type: string, format: email, maxLength: 254 }
+        password: { type: string, minLength: 1, maxLength: 128 }
+    CurrentUser:
+      type: object
+      required: [id, email, displayName, role, onboarding]
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string, format: email }
+        displayName: { type: string }
+        role:
+          type: string
+          enum: [TRADER, ADMIN]
+        onboarding: { $ref: "#/components/schemas/OnboardingStatus" }
+    OnboardingStatus:
+      type: object
+      required: [bankLinked, walletFunded, complete]
+      properties:
+        bankLinked: { type: boolean }
+        walletFunded: { type: boolean }
+        complete:
+          type: boolean
+          description: True once a bank is linked and the wallet has been funded. Route to /dashboard when true.
+
+    # ---------------------------------------------------------------- bank
+    LinkToken:
+      type: object
+      required: [linkToken, expiration]
+      properties:
+        linkToken:
+          type: string
+          description: Short-lived token for Plaid Link only. Not an access token.
+          example: link-sandbox-af1a0311-da53-4636-b754-dd15cc058176
+        expiration: { type: string, format: date-time }
+    LinkBankRequest:
+      type: object
+      required: [publicToken, accountId]
+      properties:
+        publicToken:
+          type: string
+          description: From Plaid Link's onSuccess callback
+          example: public-sandbox-b0e2c4ee-a763-4df5-bfe9-46a46bce993d
+        accountId:
+          type: string
+          description: The Plaid account the user selected in Link
+        institutionName:
+          type: string
+          maxLength: 100
+          example: First Platypus Bank
+    LinkedAccount:
+      type: object
+      required: [id, institutionName, accountName, mask, linkedAt]
+      properties:
+        id: { type: string, format: uuid }
+        institutionName: { type: string, example: First Platypus Bank }
+        accountName: { type: string, example: Plaid Checking }
+        mask:
+          type: string
+          description: Last 4 digits from Plaid Sandbox
+          example: "0000"
+        linkedAt: { type: string, format: date-time }
+
+    # -------------------------------------------------------------- wallet
+    DepositRequest:
+      type: object
+      required: [linkedAccountId, amount]
+      properties:
+        linkedAccountId: { type: string, format: uuid }
+        amount:
+          allOf:
+            - $ref: "#/components/schemas/Money"
+          description: Greater than 0.00 and at most 1000000.00 (TC009)
+    Deposit:
+      type: object
+      required: [id, linkedAccountId, amount, cashBalance, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        linkedAccountId: { type: string, format: uuid }
+        amount: { $ref: "#/components/schemas/Money" }
+        cashBalance:
+          allOf:
+            - $ref: "#/components/schemas/Money"
+          description: Wallet cash after the deposit
+        createdAt: { type: string, format: date-time }
+
+    # -------------------------------------------------------------- market
+    AssetQuote:
+      type: object
+      required: [symbol, name, price, change24hPercent]
+      properties:
+        symbol: { type: string, example: BTC }
+        name: { type: string, example: Bitcoin }
+        price: { $ref: "#/components/schemas/Price" }
+        change24hPercent: { $ref: "#/components/schemas/Percent" }
+        imageUrl:
+          type: string
+          format: uri
+          nullable: true
+    AssetList:
+      type: object
+      required: [assets, freshness]
+      properties:
+        assets:
+          type: array
+          items: { $ref: "#/components/schemas/AssetQuote" }
+        freshness: { $ref: "#/components/schemas/Freshness" }
+    AssetDetail:
+      allOf:
+        - $ref: "#/components/schemas/AssetQuote"
+        - type: object
+          required: [marketCap, volume24h, high24h, low24h, freshness]
+          properties:
+            marketCap: { $ref: "#/components/schemas/Money" }
+            volume24h: { $ref: "#/components/schemas/Money" }
+            high24h: { $ref: "#/components/schemas/Price" }
+            low24h: { $ref: "#/components/schemas/Price" }
+            freshness: { $ref: "#/components/schemas/Freshness" }
+    Candle:
+      type: object
+      required: [time, open, high, low, close]
+      properties:
+        time:
+          type: integer
+          format: int64
+          description: Candle open time, Unix seconds (what TradingView Lightweight Charts expects)
+          example: 1767225600
+        open: { $ref: "#/components/schemas/Price" }
+        high: { $ref: "#/components/schemas/Price" }
+        low: { $ref: "#/components/schemas/Price" }
+        close: { $ref: "#/components/schemas/Price" }
+    OhlcSeries:
+      type: object
+      required: [symbol, days, candles, freshness]
+      properties:
+        symbol: { type: string, example: BTC }
+        days: { type: integer, example: 7 }
+        candles:
+          type: array
+          items: { $ref: "#/components/schemas/Candle" }
+        freshness: { $ref: "#/components/schemas/Freshness" }
+
+    # -------------------------------------------------------------- trades
+    TradeRequest:
+      type: object
+      description: |
+        Give EITHER `quantity` (coins) OR `amount` (USD to spend or receive), not
+        both. With `amount`, the backend works out the quantity at the current price,
+        rounded down to 8 decimal places.
+      required: [symbol, side]
+      properties:
+        symbol: { type: string, example: BTC }
+        side: { $ref: "#/components/schemas/Side" }
+        quantity:
+          allOf:
+            - $ref: "#/components/schemas/Quantity"
+          description: Greater than 0
+        amount:
+          allOf:
+            - $ref: "#/components/schemas/Money"
+          description: Greater than 0.00
+    TradePreview:
+      type: object
+      required: [symbol, side, quantity, price, total, cashAfter, holdingAfter, priceAsOf]
+      properties:
+        symbol: { type: string }
+        side: { $ref: "#/components/schemas/Side" }
+        quantity: { $ref: "#/components/schemas/Quantity" }
+        price: { $ref: "#/components/schemas/Price" }
+        total:
+          allOf:
+            - $ref: "#/components/schemas/Money"
+          description: quantity x price. No fees in practice mode.
+        cashAfter: { $ref: "#/components/schemas/Money" }
+        holdingAfter: { $ref: "#/components/schemas/Quantity" }
+        priceAsOf: { type: string, format: date-time }
+    TradeReceipt:
+      type: object
+      required: [id, symbol, side, quantity, price, total, cashAfter, holdingAfter, executedAt]
+      properties:
+        id: { type: string, format: uuid }
+        symbol: { type: string }
+        side: { $ref: "#/components/schemas/Side" }
+        quantity: { $ref: "#/components/schemas/Quantity" }
+        price:
+          allOf:
+            - $ref: "#/components/schemas/Price"
+          description: Execution price, taken from the backend market service
+        total: { $ref: "#/components/schemas/Money" }
+        cashAfter: { $ref: "#/components/schemas/Money" }
+        holdingAfter: { $ref: "#/components/schemas/Quantity" }
+        executedAt: { type: string, format: date-time }
+    TradeSummary:
+      type: object
+      required: [id, symbol, side, quantity, price, total, executedAt]
+      properties:
+        id: { type: string, format: uuid }
+        symbol: { type: string }
+        side: { $ref: "#/components/schemas/Side" }
+        quantity: { $ref: "#/components/schemas/Quantity" }
+        price: { $ref: "#/components/schemas/Price" }
+        total: { $ref: "#/components/schemas/Money" }
+        executedAt: { type: string, format: date-time }
+    TradePage:
+      type: object
+      required: [items, page, size, totalItems]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/TradeSummary" }
+        page: { type: integer }
+        size: { type: integer }
+        totalItems: { type: integer }
+
+    # ----------------------------------------------------------- portfolio
+    Holding:
+      type: object
+      required: [symbol, name, quantity, price, value, averageCost, unrealizedPnl]
+      properties:
+        symbol: { type: string, example: BTC }
+        name: { type: string, example: Bitcoin }
+        quantity: { $ref: "#/components/schemas/Quantity" }
+        price:
+          allOf:
+            - $ref: "#/components/schemas/Price"
+          description: Current price
+        value:
+          allOf:
+            - $ref: "#/components/schemas/Money"
+          description: quantity x price
+        averageCost:
+          allOf:
+            - $ref: "#/components/schemas/Price"
+          description: Average buy price per coin (holdings.average_cost)
+        unrealizedPnl:
+          allOf:
+            - $ref: "#/components/schemas/Money"
+          description: value minus quantity x averageCost (negative when down)
+    Portfolio:
+      type: object
+      required: [cashBalance, holdingsValue, totalValue, holdings, watchlist, freshness]
+      properties:
+        cashBalance: { $ref: "#/components/schemas/Money" }
+        holdingsValue: { $ref: "#/components/schemas/Money" }
+        totalValue:
+          allOf:
+            - $ref: "#/components/schemas/Money"
+          description: cashBalance + holdingsValue
+        holdings:
+          type: array
+          items: { $ref: "#/components/schemas/Holding" }
+        watchlist:
+          type: array
+          description: Always empty in v1. Filled by FR-09 in v2.
+          items: { $ref: "#/components/schemas/AssetQuote" }
+        freshness: { $ref: "#/components/schemas/Freshness" }
