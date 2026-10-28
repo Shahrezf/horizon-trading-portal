@@ -30,7 +30,14 @@ CI fails if the committed types drift from the contract (NFR-10).
   `(app)` gets the shared shell with the disclaimer.
 - `src/components/`: shared pieces (app shell, disclaimer banner, later the
   order review modal).
+- `src/components/ui/`: shadcn/ui primitives (radix-nova style, see
+  `components.json`). Add more with `npx shadcn@4.23.0 add <name>`, then pin
+  any new dependency it installs to an exact version.
 - `src/lib/api/client.ts`: the only way to call the backend. Never call
   `fetch` directly from components.
 
-shadcn/ui is added in T5 with `npx shadcn@latest init`.
+For forms, use the shadcn `field` components (`Field`, `FieldLabel`,
+`FieldError`). The older `form` component is no longer in the registry.
+
+Dark mode follows the OS setting (`prefers-color-scheme`). There is no theme
+toggle and no `next-themes`.

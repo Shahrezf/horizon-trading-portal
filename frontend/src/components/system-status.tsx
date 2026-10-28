@@ -23,7 +23,7 @@ export function SystemStatus() {
   }, []);
 
   return (
-    <p className="text-sm text-slate-500" aria-live="polite">
+    <p className="text-sm text-muted-foreground" aria-live="polite">
       {state}
     </p>
   );
