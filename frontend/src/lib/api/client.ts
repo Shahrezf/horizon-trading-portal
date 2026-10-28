@@ -74,8 +74,9 @@ export async function apiFetch<T>(
 
   if (res.status === 204) return undefined as T;
 
+  // Errors arrive as RFC 7807 application/problem+json.
   const contentType = res.headers.get("content-type") ?? "";
-  if (!contentType.includes("application/json")) {
+  if (!/application\/(problem\+)?json/.test(contentType)) {
     throw new ApiError(
       res.ok ? 503 : res.status,
       "The server is starting up or unavailable. Try again in a minute.",
@@ -86,7 +87,7 @@ export async function apiFetch<T>(
   if (!res.ok) {
     throw new ApiError(
       res.status,
-      body?.message ?? "Request failed",
+      body?.detail ?? "Request failed",
       body?.fieldErrors,
     );
   }
