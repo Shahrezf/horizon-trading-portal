@@ -30,6 +30,10 @@ services:
       DB_URL: jdbc:postgresql://db:5432/${DB_NAME:-horizon}
       DB_USER: ${DB_USER:-horizon}
       DB_PASSWORD: ${DB_PASSWORD:-change-me-local-only}
+      # From .env (openssl rand -base64 48). The backend refuses to start without it.
+      JWT_SIGNING_KEY: ${JWT_SIGNING_KEY:-}
+      # Plain http on localhost; every deployed environment keeps Secure cookies on
+      SECURE_COOKIES: ${SECURE_COOKIES:-false}
       AI_SERVICE_URL: http://ai-service:8000
       # Local dev points CoinGecko at WireMock so we never burn the monthly cap
       COINGECKO_BASE_URL: http://wiremock:8080/coingecko/api/v3

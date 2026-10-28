@@ -25,6 +25,9 @@
     <dependency-check.version>12.1.0</dependency-check.version>
     <!-- Overrides Boot 3.5.6's 1.21.3, whose default Docker API (1.32) is rejected by Docker Engine 29+ -->
     <testcontainers.version>1.21.4</testcontainers.version>
+    <!-- Overrides Boot 3.5.6's 6.5.5: fixes CVE-2026-22748 (NimbusJwtDecoder validator), GHSA-mf92
+         (headers not written), GHSA-293q, GHSA-x2r2, CVE-2026-22746, CVE-2026-22751 -->
+    <spring-security.version>6.5.11</spring-security.version>
   </properties>
 
   <dependencies>
@@ -72,7 +75,13 @@
       <version>${springdoc.version}</version>
     </dependency>
 
-    <!-- Added by later tasks: JJWT (T7), Plaid Java SDK (T11), Caffeine (T9) -->
+    <!-- Access JWT (T7): Nimbus JOSE via the resource server, HS256 signed, read from hz_access -->
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-oauth2-resource-server</artifactId>
+    </dependency>
+
+    <!-- Added by later tasks: Plaid Java SDK (T11), Caffeine (T9) -->
 
     <!-- Test -->
     <dependency>

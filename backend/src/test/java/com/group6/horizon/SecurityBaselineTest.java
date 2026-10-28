@@ -8,21 +8,33 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.group6.horizon.audit.AuditLogService;
 import com.group6.horizon.auth.CsrfController;
 import com.group6.horizon.common.HealthController;
+import com.group6.horizon.config.JwtConfig;
 import com.group6.horizon.config.SecurityConfig;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 /** Guards the deny-by-default and CSRF baseline that every later feature builds on. */
 @WebMvcTest(controllers = {HealthController.class, CsrfController.class})
-@Import(SecurityConfig.class)
+@Import({SecurityConfig.class, JwtConfig.class})
 class SecurityBaselineTest {
 
   @Autowired private MockMvc mvc;
+
+  @MockitoBean private AuditLogService audit;
+
+  @DynamicPropertySource
+  static void authKey(DynamicPropertyRegistry registry) {
+    TestAuthKey.register(registry);
+  }
 
   @Test
   void healthIsPublic() throws Exception {
