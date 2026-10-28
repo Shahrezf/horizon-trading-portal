@@ -44,3 +44,7 @@ htmlcov/
 # Logs
 *.log
 npm-debug.log*
+
+# Claude
+CLAUDE.local.md
+.claude/settings.local.json
