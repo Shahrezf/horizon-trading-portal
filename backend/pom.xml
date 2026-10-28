@@ -23,6 +23,8 @@
     <spotless.version>2.43.0</spotless.version>
     <google-java-format.version>1.22.0</google-java-format.version>
     <dependency-check.version>12.1.0</dependency-check.version>
+    <!-- Overrides Boot 3.5.6's 1.21.3, whose default Docker API (1.32) is rejected by Docker Engine 29+ -->
+    <testcontainers.version>1.21.4</testcontainers.version>
   </properties>
 
   <dependencies>
