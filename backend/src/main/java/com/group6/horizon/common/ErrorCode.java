@@ -1,0 +1,26 @@
+package com.group6.horizon.common;
+
+/**
+ * Stable machine-readable error codes, sent as the {@code code} member of every ProblemDetail. The
+ * frontend switches on these, never on the message. Mirrors {@code ProblemDetail.code} in
+ * docs/openapi.yaml.
+ */
+public enum ErrorCode {
+  VALIDATION_FAILED,
+  UNAUTHENTICATED,
+  SESSION_REVOKED,
+  INVALID_CREDENTIALS,
+  EMAIL_TAKEN,
+  CSRF_INVALID,
+  FORBIDDEN,
+  NOT_FOUND,
+  UNKNOWN_ASSET,
+  ACCOUNT_NOT_FOUND,
+  RATE_LIMITED,
+  PLAID_ERROR,
+  INSUFFICIENT_FUNDS,
+  INSUFFICIENT_HOLDINGS,
+  PRICE_STALE,
+  IDEMPOTENCY_KEY_REUSED,
+  INTERNAL_ERROR
+}

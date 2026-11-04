@@ -11,6 +11,9 @@ spring:
       ddl-auto: validate # schema changes only through Flyway migrations
   flyway:
     enabled: true
+  mvc:
+    problemdetails:
+      enabled: true # RFC 7807 errors (docs/openapi.yaml ProblemDetail)
 
 server:
   port: ${PORT:8080} # Render injects PORT
@@ -36,6 +39,11 @@ app:
   security:
     # true in every deployed environment; set SECURE_COOKIES=false only for plain-http local dev
     secure-cookies: ${SECURE_COOKIES:true}
+  auth:
+    # Base64, at least 32 bytes decoded (openssl rand -base64 48). Startup fails if missing.
+    signing-key: ${JWT_SIGNING_KEY:}
+    access-ttl: 15m
+    refresh-ttl: 7d
   frontend-origin: ${FRONTEND_ORIGIN:http://localhost:3000}
   coingecko:
     base-url: ${COINGECKO_BASE_URL:https://api.coingecko.com/api/v3}
