@@ -90,7 +90,7 @@ export interface paths {
         put?: never;
         /**
          * Rotate the refresh token and issue a new access token (NFR-03)
-         * @description Authenticated by the `refresh_token` cookie, not the access token, so it is
+         * @description Authenticated by the `hz_refresh` cookie, not the access token, so it is
          *     public in the security config. The old refresh token is marked replaced.
          *     Presenting a token that was already replaced revokes the session (TC005).
          */
@@ -382,16 +382,32 @@ export interface components {
              */
             asOf: string;
         };
-        ErrorResponse: {
+        /** @description RFC 7807 problem details plus Horizon extension members (`code`, `fieldErrors`, `traceId`). */
+        ProblemDetail: {
+            /**
+             * @description Problem type URI. `about:blank` unless a more specific type is defined.
+             * @example about:blank
+             */
+            type: string;
+            /**
+             * @description Short summary of the HTTP status, e.g. "Bad Request"
+             * @example Bad Request
+             */
+            title: string;
             /** @example 400 */
             status: number;
+            /** @description Plain-language message safe to show the user */
+            detail: string;
             /**
-             * @description Stable machine-readable code. The UI switches on this, not on `message`.
+             * @description Request path that produced the problem
+             * @example /api/v1/auth/register
+             */
+            instance?: string;
+            /**
+             * @description Stable machine-readable code. The UI switches on this, not on `detail`.
              * @enum {string}
              */
             code: "VALIDATION_FAILED" | "UNAUTHENTICATED" | "SESSION_REVOKED" | "INVALID_CREDENTIALS" | "EMAIL_TAKEN" | "CSRF_INVALID" | "FORBIDDEN" | "NOT_FOUND" | "UNKNOWN_ASSET" | "ACCOUNT_NOT_FOUND" | "RATE_LIMITED" | "PLAID_ERROR" | "INSUFFICIENT_FUNDS" | "INSUFFICIENT_HOLDINGS" | "PRICE_STALE" | "IDEMPOTENCY_KEY_REUSED" | "INTERNAL_ERROR";
-            /** @description Plain-language message safe to show the user */
-            message: string;
             /** @description Field name to message, only for VALIDATION_FAILED */
             fieldErrors?: {
                 [key: string]: string;
@@ -625,15 +641,18 @@ export interface components {
             content: {
                 /**
                  * @example {
+                 *       "type": "about:blank",
+                 *       "title": "Bad Request",
                  *       "status": 400,
+                 *       "detail": "Some fields need attention.",
+                 *       "instance": "/api/v1/auth/register",
                  *       "code": "VALIDATION_FAILED",
-                 *       "message": "Some fields need attention.",
                  *       "fieldErrors": {
                  *         "password": "Password is required."
                  *       }
                  *     }
                  */
-                "application/json": components["schemas"]["ErrorResponse"];
+                "application/problem+json": components["schemas"]["ProblemDetail"];
             };
         };
         /** @description Not signed in or session expired (code `UNAUTHENTICATED`). Try refresh once, then go to /login. */
@@ -642,7 +661,7 @@ export interface components {
                 [name: string]: unknown;
             };
             content: {
-                "application/json": components["schemas"]["ErrorResponse"];
+                "application/problem+json": components["schemas"]["ProblemDetail"];
             };
         };
         /** @description Missing or wrong X-XSRF-TOKEN (code `CSRF_INVALID`). Logged as a security event. */
@@ -651,7 +670,7 @@ export interface components {
                 [name: string]: unknown;
             };
             content: {
-                "application/json": components["schemas"]["ErrorResponse"];
+                "application/problem+json": components["schemas"]["ProblemDetail"];
             };
         };
         /** @description Resource does not exist or does not belong to this user (code `NOT_FOUND`, `UNKNOWN_ASSET` or `ACCOUNT_NOT_FOUND`) */
@@ -660,7 +679,7 @@ export interface components {
                 [name: string]: unknown;
             };
             content: {
-                "application/json": components["schemas"]["ErrorResponse"];
+                "application/problem+json": components["schemas"]["ProblemDetail"];
             };
         };
         /** @description Too many attempts (code `RATE_LIMITED`). See Retry-After. */
@@ -670,7 +689,7 @@ export interface components {
                 [name: string]: unknown;
             };
             content: {
-                "application/json": components["schemas"]["ErrorResponse"];
+                "application/problem+json": components["schemas"]["ProblemDetail"];
             };
         };
         /** @description Idempotency-Key already used with a different request body (code `IDEMPOTENCY_KEY_REUSED`) */
@@ -679,7 +698,7 @@ export interface components {
                 [name: string]: unknown;
             };
             content: {
-                "application/json": components["schemas"]["ErrorResponse"];
+                "application/problem+json": components["schemas"]["ProblemDetail"];
             };
         };
         /** @description Market data is stale, trading is paused until it refreshes (code `PRICE_STALE`, TC026) */
@@ -688,7 +707,7 @@ export interface components {
                 [name: string]: unknown;
             };
             content: {
-                "application/json": components["schemas"]["ErrorResponse"];
+                "application/problem+json": components["schemas"]["ProblemDetail"];
             };
         };
         /** @description Trade not allowed (code `INSUFFICIENT_FUNDS` or `INSUFFICIENT_HOLDINGS`, TC015). No trade is recorded. */
@@ -699,12 +718,15 @@ export interface components {
             content: {
                 /**
                  * @example {
+                 *       "type": "about:blank",
+                 *       "title": "Unprocessable Entity",
                  *       "status": 422,
-                 *       "code": "INSUFFICIENT_FUNDS",
-                 *       "message": "You don't have enough practice cash for this order."
+                 *       "detail": "You don't have enough practice cash for this order.",
+                 *       "instance": "/api/v1/trades",
+                 *       "code": "INSUFFICIENT_FUNDS"
                  *     }
                  */
-                "application/json": components["schemas"]["ErrorResponse"];
+                "application/problem+json": components["schemas"]["ProblemDetail"];
             };
         };
         /** @description Plaid Sandbox failed (code `PLAID_ERROR`). Nothing was saved; the user can retry. */
@@ -713,7 +735,7 @@ export interface components {
                 [name: string]: unknown;
             };
             content: {
-                "application/json": components["schemas"]["ErrorResponse"];
+                "application/problem+json": components["schemas"]["ProblemDetail"];
             };
         };
     };
@@ -787,7 +809,7 @@ export interface operations {
             /** @description Account created and signed in */
             201: {
                 headers: {
-                    /** @description `access_token` and `refresh_token` (HttpOnly) */
+                    /** @description `hz_access` and `hz_refresh` (HttpOnly) */
                     "Set-Cookie"?: string;
                     [name: string]: unknown;
                 };
@@ -803,7 +825,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
             429: components["responses"]["RateLimited"];
@@ -825,7 +847,7 @@ export interface operations {
             /** @description Signed in. Use `onboarding` to decide between /onboarding and /dashboard. */
             200: {
                 headers: {
-                    /** @description `access_token` and `refresh_token` (HttpOnly) */
+                    /** @description `hz_access` and `hz_refresh` (HttpOnly) */
                     "Set-Cookie"?: string;
                     [name: string]: unknown;
                 };
@@ -840,7 +862,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
             403: components["responses"]["CsrfInvalid"];
@@ -859,7 +881,7 @@ export interface operations {
             /** @description New cookies set */
             204: {
                 headers: {
-                    /** @description New `access_token` and `refresh_token` */
+                    /** @description New `hz_access` and `hz_refresh` */
                     "Set-Cookie"?: string;
                     [name: string]: unknown;
                 };
@@ -871,7 +893,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
             403: components["responses"]["CsrfInvalid"];
@@ -1206,7 +1228,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
             422: components["responses"]["TradeRejected"];
@@ -1239,7 +1261,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
         };

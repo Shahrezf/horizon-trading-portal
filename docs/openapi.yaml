@@ -22,13 +22,14 @@ info:
     nothing returned by this API is financial advice (NFR-08).
 
     ## Authentication (FR-01, NFR-01 to NFR-03)
-    The browser never handles tokens. Login and register set two HttpOnly, Secure,
-    SameSite=Lax cookies:
+    The browser never handles tokens. Login and register set two HttpOnly,
+    SameSite=Lax cookies. They are Secure in every deployed environment; the flag is
+    off only for plain-http local dev (`app.security.secure-cookies`).
 
     | Cookie | Lifetime | Path | Purpose |
     |---|---|---|---|
-    | `access_token` | 15 minutes | `/api` | Short-lived JWT sent on every API call |
-    | `refresh_token` | 7 days | `/api/v1/auth` | Opaque token; only its hash is stored (`refresh_sessions`) |
+    | `hz_access` | 15 minutes | `/` | Short-lived JWT sent on every API call |
+    | `hz_refresh` | 7 days | `/api/v1/auth` | Opaque token; only its hash is stored (`refresh_sessions`) |
 
     When a call returns 401 with code `UNAUTHENTICATED`, the client calls
     `POST /api/v1/auth/refresh` once and retries. If refresh also returns 401, the
@@ -41,9 +42,11 @@ info:
     cookie. Missing or wrong token: 403 `CSRF_INVALID`, logged as a security event (TC004).
 
     ## Errors
-    Every 4xx and 5xx response uses the `ErrorResponse` shape. Validation errors
-    (400) include `fieldErrors` keyed by field name, so the UI can show the message
-    under the right input (TC001, TC009).
+    Every 4xx and 5xx response is an RFC 7807 `ProblemDetail`
+    (`application/problem+json`), which is what Spring's `ProblemDetail` produces.
+    Horizon adds `code` (the UI switches on this), `fieldErrors` and `traceId` as
+    extension members. Validation errors (400) include `fieldErrors` keyed by field
+    name, so the UI can show the message under the right input (TC001, TC009).
 
     ## Market data freshness (NFR-05)
     Market responses include `freshness`. When CoinGecko is rate limited the
@@ -126,7 +129,7 @@ paths:
           description: Account created and signed in
           headers:
             Set-Cookie:
-              description: "`access_token` and `refresh_token` (HttpOnly)"
+              description: "`hz_access` and `hz_refresh` (HttpOnly)"
               schema: { type: string }
           content:
             application/json:
@@ -136,8 +139,8 @@ paths:
         "409":
           description: Email already registered (code `EMAIL_TAKEN`)
           content:
-            application/json:
-              schema: { $ref: "#/components/schemas/ErrorResponse" }
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/ProblemDetail" }
         "429": { $ref: "#/components/responses/RateLimited" }
 
   /api/v1/auth/login:
@@ -157,7 +160,7 @@ paths:
           description: Signed in. Use `onboarding` to decide between /onboarding and /dashboard.
           headers:
             Set-Cookie:
-              description: "`access_token` and `refresh_token` (HttpOnly)"
+              description: "`hz_access` and `hz_refresh` (HttpOnly)"
               schema: { type: string }
           content:
             application/json:
@@ -166,8 +169,8 @@ paths:
         "401":
           description: Wrong email or password (code `INVALID_CREDENTIALS`). Same message for both, to avoid revealing which emails exist.
           content:
-            application/json:
-              schema: { $ref: "#/components/schemas/ErrorResponse" }
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/ProblemDetail" }
         "403": { $ref: "#/components/responses/CsrfInvalid" }
         "429": { $ref: "#/components/responses/RateLimited" }
 
@@ -177,7 +180,7 @@ paths:
       operationId: refreshSession
       summary: Rotate the refresh token and issue a new access token (NFR-03)
       description: |
-        Authenticated by the `refresh_token` cookie, not the access token, so it is
+        Authenticated by the `hz_refresh` cookie, not the access token, so it is
         public in the security config. The old refresh token is marked replaced.
         Presenting a token that was already replaced revokes the session (TC005).
       security:
@@ -187,13 +190,13 @@ paths:
           description: New cookies set
           headers:
             Set-Cookie:
-              description: New `access_token` and `refresh_token`
+              description: New `hz_access` and `hz_refresh`
               schema: { type: string }
         "401":
           description: Missing, expired or revoked refresh token (`UNAUTHENTICATED` or `SESSION_REVOKED`). Cookies are cleared.
           content:
-            application/json:
-              schema: { $ref: "#/components/schemas/ErrorResponse" }
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/ProblemDetail" }
         "403": { $ref: "#/components/responses/CsrfInvalid" }
 
   /api/v1/auth/logout:
@@ -446,8 +449,8 @@ paths:
             `PRICE_STALE` (market data is stale, TC026) or `IDEMPOTENCY_KEY_REUSED`
             (same key sent with a different body).
           content:
-            application/json:
-              schema: { $ref: "#/components/schemas/ErrorResponse" }
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/ProblemDetail" }
         "422": { $ref: "#/components/responses/TradeRejected" }
     get:
       tags: [trades]
@@ -489,8 +492,8 @@ paths:
         "404":
           description: No such trade for this user. Other users' trades also return 404, never 403.
           content:
-            application/json:
-              schema: { $ref: "#/components/schemas/ErrorResponse" }
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/ProblemDetail" }
 
   # ------------------------------------------------------------- portfolio
   /api/v1/portfolio:
@@ -512,7 +515,7 @@ components:
     cookieAuth:
       type: apiKey
       in: cookie
-      name: access_token
+      name: hz_access
       description: HttpOnly JWT cookie set by login/register/refresh. Sent automatically by the browser.
     csrfToken:
       type: apiKey
@@ -538,61 +541,67 @@ components:
     ValidationError:
       description: Invalid input (code `VALIDATION_FAILED`). `fieldErrors` says which field and why.
       content:
-        application/json:
-          schema: { $ref: "#/components/schemas/ErrorResponse" }
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/ProblemDetail" }
           example:
+            type: about:blank
+            title: Bad Request
             status: 400
+            detail: Some fields need attention.
+            instance: /api/v1/auth/register
             code: VALIDATION_FAILED
-            message: Some fields need attention.
             fieldErrors:
               password: Password is required.
     Unauthorized:
       description: Not signed in or session expired (code `UNAUTHENTICATED`). Try refresh once, then go to /login.
       content:
-        application/json:
-          schema: { $ref: "#/components/schemas/ErrorResponse" }
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/ProblemDetail" }
     CsrfInvalid:
       description: Missing or wrong X-XSRF-TOKEN (code `CSRF_INVALID`). Logged as a security event.
       content:
-        application/json:
-          schema: { $ref: "#/components/schemas/ErrorResponse" }
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/ProblemDetail" }
     NotFound:
       description: Resource does not exist or does not belong to this user (code `NOT_FOUND`, `UNKNOWN_ASSET` or `ACCOUNT_NOT_FOUND`)
       content:
-        application/json:
-          schema: { $ref: "#/components/schemas/ErrorResponse" }
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/ProblemDetail" }
     RateLimited:
       description: Too many attempts (code `RATE_LIMITED`). See Retry-After.
       headers:
         Retry-After:
           schema: { type: integer }
       content:
-        application/json:
-          schema: { $ref: "#/components/schemas/ErrorResponse" }
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/ProblemDetail" }
     IdempotencyConflict:
       description: Idempotency-Key already used with a different request body (code `IDEMPOTENCY_KEY_REUSED`)
       content:
-        application/json:
-          schema: { $ref: "#/components/schemas/ErrorResponse" }
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/ProblemDetail" }
     PriceStale:
       description: Market data is stale, trading is paused until it refreshes (code `PRICE_STALE`, TC026)
       content:
-        application/json:
-          schema: { $ref: "#/components/schemas/ErrorResponse" }
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/ProblemDetail" }
     TradeRejected:
       description: Trade not allowed (code `INSUFFICIENT_FUNDS` or `INSUFFICIENT_HOLDINGS`, TC015). No trade is recorded.
       content:
-        application/json:
-          schema: { $ref: "#/components/schemas/ErrorResponse" }
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/ProblemDetail" }
           example:
+            type: about:blank
+            title: Unprocessable Entity
             status: 422
+            detail: You don't have enough practice cash for this order.
+            instance: /api/v1/trades
             code: INSUFFICIENT_FUNDS
-            message: You don't have enough practice cash for this order.
     UpstreamError:
       description: Plaid Sandbox failed (code `PLAID_ERROR`). Nothing was saved; the user can retry.
       content:
-        application/json:
-          schema: { $ref: "#/components/schemas/ErrorResponse" }
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/ProblemDetail" }
 
   schemas:
     # ------------------------------------------------------------ shared
@@ -634,16 +643,32 @@ components:
           type: string
           format: date-time
           description: When the price was last fetched from CoinGecko
-    ErrorResponse:
+    ProblemDetail:
       type: object
-      required: [status, code, message]
+      description: RFC 7807 problem details plus Horizon extension members (`code`, `fieldErrors`, `traceId`).
+      required: [type, title, status, detail, code]
       properties:
+        type:
+          type: string
+          description: Problem type URI. `about:blank` unless a more specific type is defined.
+          example: about:blank
+        title:
+          type: string
+          description: Short summary of the HTTP status, e.g. "Bad Request"
+          example: Bad Request
         status:
           type: integer
           example: 400
+        detail:
+          type: string
+          description: Plain-language message safe to show the user
+        instance:
+          type: string
+          description: Request path that produced the problem
+          example: /api/v1/auth/register
         code:
           type: string
-          description: Stable machine-readable code. The UI switches on this, not on `message`.
+          description: Stable machine-readable code. The UI switches on this, not on `detail`.
           enum:
             - VALIDATION_FAILED
             - UNAUTHENTICATED
@@ -662,9 +687,6 @@ components:
             - PRICE_STALE
             - IDEMPOTENCY_KEY_REUSED
             - INTERNAL_ERROR
-        message:
-          type: string
-          description: Plain-language message safe to show the user
         fieldErrors:
           type: object
           additionalProperties: { type: string }
