@@ -4,18 +4,36 @@
  *
  * - Auth cookies are HttpOnly and sent automatically; this code never sees them.
  * - State-changing requests carry the CSRF token in X-XSRF-TOKEN (NFR-02).
- * - 401 sends the user to /login (TC003).
+ * - 401 tries POST /auth/refresh once, retries the request, and otherwise sends
+ *   the user to /login (NFR-03, TC003).
  * - A non-JSON response (e.g. Render's cold-start page) becomes a friendly error.
  */
+import type { components } from "./schema";
+
+export type ErrorCode = components["schemas"]["ProblemDetail"]["code"];
+export type CurrentUser = components["schemas"]["CurrentUser"];
 
 const CSRF_COOKIE = "XSRF-TOKEN";
 const CSRF_HEADER = "X-XSRF-TOKEN";
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
+// A 401 from these means "wrong password" or "session over", never "access token
+// expired", so refreshing would be pointless (and refresh itself would loop).
+const NO_REFRESH_PATHS = new Set([
+  "/auth/login",
+  "/auth/register",
+  "/auth/refresh",
+  "/auth/logout",
+]);
+
+// Pages that work signed out; a failed session check there must not redirect.
+const PUBLIC_PAGES = ["/login", "/register"];
+
 export class ApiError extends Error {
   constructor(
     public readonly status: number,
     message: string,
+    public readonly code?: ErrorCode,
     public readonly fieldErrors?: Record<string, string>,
   ) {
     super(message);
@@ -31,8 +49,8 @@ function readCookie(name: string): string | undefined {
   return match ? decodeURIComponent(match.split("=")[1]) : undefined;
 }
 
-async function ensureCsrfToken(): Promise<string | undefined> {
-  let token = readCookie(CSRF_COOKIE);
+async function ensureCsrfToken(forceNew = false): Promise<string | undefined> {
+  let token = forceNew ? undefined : readCookie(CSRF_COOKIE);
   if (!token) {
     await fetch("/api/v1/auth/csrf", { credentials: "same-origin" });
     token = readCookie(CSRF_COOKIE);
@@ -40,9 +58,46 @@ async function ensureCsrfToken(): Promise<string | undefined> {
   return token;
 }
 
+/**
+ * Refresh tokens rotate and a reused one revokes the whole session (TC005), so
+ * concurrent 401s must share one refresh call instead of each sending their own.
+ */
+let refreshInFlight: Promise<boolean> | null = null;
+
+function refreshSession(): Promise<boolean> {
+  refreshInFlight ??= (async () => {
+    try {
+      const token = await ensureCsrfToken();
+      const res = await fetch("/api/v1/auth/refresh", {
+        method: "POST",
+        headers: token ? { [CSRF_HEADER]: token } : {},
+        credentials: "same-origin",
+      });
+      return res.ok;
+    } catch {
+      return false;
+    } finally {
+      refreshInFlight = null;
+    }
+  })();
+  return refreshInFlight;
+}
+
+/** Full navigation so no signed-in state survives; replace keeps it out of history. */
+function redirectToLogin() {
+  if (typeof window === "undefined") return;
+  const { pathname, search } = window.location;
+  if (PUBLIC_PAGES.some((page) => pathname.startsWith(page))) return;
+  const next = encodeURIComponent(pathname + search);
+  window.location.replace(`/login?next=${next}`);
+}
+
+type Attempt = { refreshed: boolean; newCsrf: boolean };
+
 export async function apiFetch<T>(
   path: string,
   init: RequestInit = {},
+  attempt: Attempt = { refreshed: false, newCsrf: false },
 ): Promise<T> {
   const method = (init.method ?? "GET").toUpperCase();
   const headers = new Headers(init.headers);
@@ -51,7 +106,7 @@ export async function apiFetch<T>(
     headers.set("Content-Type", "application/json");
   }
   if (!SAFE_METHODS.has(method)) {
-    const token = await ensureCsrfToken();
+    const token = await ensureCsrfToken(attempt.newCsrf);
     if (token) headers.set(CSRF_HEADER, token);
   }
 
@@ -62,14 +117,12 @@ export async function apiFetch<T>(
     credentials: "same-origin",
   });
 
-  if (res.status === 401) {
-    if (
-      typeof window !== "undefined" &&
-      !window.location.pathname.startsWith("/login")
-    ) {
-      window.location.assign("/login");
+  if (res.status === 401 && !NO_REFRESH_PATHS.has(path)) {
+    if (!attempt.refreshed && (await refreshSession())) {
+      return apiFetch<T>(path, init, { ...attempt, refreshed: true });
     }
-    throw new ApiError(401, "Please log in to continue.");
+    redirectToLogin();
+    throw new ApiError(401, "Please log in to continue.", "UNAUTHENTICATED");
   }
 
   if (res.status === 204) return undefined as T;
@@ -85,9 +138,14 @@ export async function apiFetch<T>(
 
   const body = await res.json();
   if (!res.ok) {
+    // A missing or stale XSRF cookie: fetch a fresh token and try once more.
+    if (body?.code === "CSRF_INVALID" && !attempt.newCsrf) {
+      return apiFetch<T>(path, init, { ...attempt, newCsrf: true });
+    }
     throw new ApiError(
       res.status,
       body?.detail ?? "Request failed",
+      body?.code,
       body?.fieldErrors,
     );
   }

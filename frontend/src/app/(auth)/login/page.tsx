@@ -1,10 +1,14 @@
-export default function LoginPage() {
-  return (
-    <main className="mx-auto max-w-sm px-4 py-16">
-      <h1 className="text-2xl font-semibold">Log in</h1>
-      <p className="mt-2 text-sm text-muted-foreground">
-        Form arrives in T8 (FR-01).
-      </p>
-    </main>
-  );
+import type { Metadata } from "next";
+import { safeNext } from "../safe-next";
+import { LoginForm } from "./login-form";
+
+export const metadata: Metadata = { title: "Log in · Horizon" };
+
+export default async function LoginPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ next?: string | string[] }>;
+}) {
+  const { next } = await searchParams;
+  return <LoginForm next={safeNext(next)} />;
 }

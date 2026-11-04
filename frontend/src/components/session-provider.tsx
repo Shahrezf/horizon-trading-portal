@@ -1,0 +1,132 @@
+"use client";
+
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useState,
+} from "react";
+import { Loader2Icon } from "lucide-react";
+import { toast } from "sonner";
+import { api, ApiError, type CurrentUser } from "@/lib/api/client";
+import { Button } from "@/components/ui/button";
+
+type SessionState =
+  | { status: "loading" }
+  | { status: "authenticated"; user: CurrentUser }
+  | { status: "unauthenticated" }
+  | { status: "error"; message: string };
+
+type SessionContextValue = SessionState & {
+  reload: () => void;
+  logout: () => Promise<void>;
+};
+
+const SessionContext = createContext<SessionContextValue | null>(null);
+
+/**
+ * Loads the signed-in user from GET /auth/me. The frontend never sees a token, so
+ * this is the only source of session state (FR-01).
+ */
+export function SessionProvider({ children }: { children: React.ReactNode }) {
+  const [state, setState] = useState<SessionState>({ status: "loading" });
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    let cancelled = false;
+    api
+      .get<CurrentUser>("/auth/me")
+      .then((user) => {
+        if (!cancelled) setState({ status: "authenticated", user });
+      })
+      .catch((e: unknown) => {
+        if (cancelled) return;
+        // On 401 the API client has already tried a refresh and is redirecting
+        setState(
+          e instanceof ApiError && e.status === 401
+            ? { status: "unauthenticated" }
+            : {
+                status: "error",
+                message:
+                  e instanceof Error
+                    ? e.message
+                    : "Could not load your session.",
+              },
+        );
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [attempt]);
+
+  const reload = useCallback(() => {
+    setState({ status: "loading" });
+    setAttempt((n) => n + 1);
+  }, []);
+
+  /** Revokes the refresh session server-side and clears both cookies (TC006). */
+  const logout = useCallback(async () => {
+    try {
+      await api.post<void>("/auth/logout");
+      window.location.replace("/login");
+    } catch (e) {
+      toast.error(
+        e instanceof ApiError ? e.message : "Could not log out. Try again.",
+      );
+    }
+  }, []);
+
+  return (
+    <SessionContext.Provider value={{ ...state, reload, logout }}>
+      {children}
+    </SessionContext.Provider>
+  );
+}
+
+export function useSession(): SessionContextValue {
+  const value = useContext(SessionContext);
+  if (!value) throw new Error("useSession must be used inside SessionProvider");
+  return value;
+}
+
+/** The signed-in user. Only for components rendered inside {@link SessionGate}. */
+export function useCurrentUser(): CurrentUser {
+  const session = useSession();
+  if (session.status !== "authenticated") {
+    throw new Error("useCurrentUser must be used inside SessionGate");
+  }
+  return session.user;
+}
+
+/** Renders children only for a signed-in user (TC003). */
+export function SessionGate({ children }: { children: React.ReactNode }) {
+  const session = useSession();
+
+  if (session.status === "authenticated") return children;
+
+  if (session.status === "error") {
+    return (
+      <div
+        role="alert"
+        className="flex min-h-screen flex-col items-center justify-center gap-4 px-4 text-center"
+      >
+        <p className="text-muted-foreground">{session.message}</p>
+        <Button variant="outline" onClick={session.reload}>
+          Try again
+        </Button>
+      </div>
+    );
+  }
+
+  // Loading, or unauthenticated while the redirect to /login happens
+  return (
+    <div
+      className="flex min-h-screen items-center justify-center"
+      aria-live="polite"
+    >
+      <Loader2Icon aria-hidden className="size-6 animate-spin" />
+      <span className="sr-only">Checking your session...</span>
+    </div>
+  );
+}
