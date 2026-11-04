@@ -1,0 +1,208 @@
+package com.group6.horizon.market;
+
+import com.group6.horizon.common.ApiException;
+import com.group6.horizon.common.ErrorCode;
+import com.group6.horizon.market.CoinGeckoClient.CandleRow;
+import com.group6.horizon.market.CoinGeckoClient.CoinGeckoException;
+import com.group6.horizon.market.CoinGeckoClient.MarketRow;
+import com.group6.horizon.market.dto.AssetDetail;
+import com.group6.horizon.market.dto.AssetList;
+import com.group6.horizon.market.dto.AssetQuote;
+import com.group6.horizon.market.dto.Candle;
+import com.group6.horizon.market.dto.Freshness;
+import com.group6.horizon.market.dto.OhlcSeries;
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Supplier;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+
+/**
+ * Market data for every user from one shared cache (FR-05, NFR-05). CoinGecko is called at most
+ * once per TTL for prices, and once per TTL per coin and range for candles, never per user. When a
+ * call fails the last good data is served as {@code cache}; with nothing cached, {@code mock}. Data
+ * older than {@code stale-after} is flagged stale, and mock data always is. Saved {@code
+ * price_snapshots} will sit between cache and mock once T3 adds that table.
+ */
+@Service
+public class MarketService {
+
+  /** Ranges the asset chart offers (docs/openapi.yaml getAssetOhlc). */
+  public static final Set<Integer> OHLC_DAYS = Set.of(1, 7, 30, 90);
+
+  /** CoinGecko sends 168 hourly points; every 4th is plenty for a small trend chart. */
+  private static final int SPARKLINE_STEP = 4;
+
+  private static final Logger log = LoggerFactory.getLogger(MarketService.class);
+
+  private final CoinGeckoClient client;
+  private final CoinGeckoProperties props;
+  private final Clock clock;
+  private final CachedSource<List<MarketRow>> markets;
+  private final Map<String, CachedSource<List<CandleRow>>> ohlc = new ConcurrentHashMap<>();
+
+  public MarketService(CoinGeckoClient client, CoinGeckoProperties props, Clock clock) {
+    this.client = client;
+    this.props = props;
+    this.clock = clock;
+    this.markets = new CachedSource<>("prices", props.marketsTtl());
+  }
+
+  public AssetList listAssets() {
+    Result<List<MarketRow>> r = loadMarkets();
+    List<AssetQuote> quotes = new ArrayList<>();
+    for (TrackedAsset asset : TrackedAsset.values()) {
+      find(r.value(), asset).ifPresent(row -> quotes.add(quote(asset, row)));
+    }
+    return new AssetList(quotes, r.freshness());
+  }
+
+  public AssetDetail getAsset(String symbol) {
+    TrackedAsset asset = tracked(symbol);
+    Result<List<MarketRow>> r = loadMarkets();
+    MarketRow row = find(r.value(), asset).orElseThrow(() -> unknown(symbol));
+    AssetQuote q = quote(asset, row);
+    return new AssetDetail(
+        q.symbol(),
+        q.name(),
+        q.price(),
+        q.change24hPercent(),
+        q.imageUrl(),
+        q.sparkline(),
+        Decimals.money(row.marketCap()),
+        Decimals.money(row.volume24h()),
+        Decimals.price(orPrice(row.high24h(), row)),
+        Decimals.price(orPrice(row.low24h(), row)),
+        r.freshness());
+  }
+
+  public OhlcSeries getOhlc(String symbol, int days) {
+    TrackedAsset asset = tracked(symbol);
+    if (!OHLC_DAYS.contains(days)) {
+      throw new ApiException(
+          HttpStatus.BAD_REQUEST, ErrorCode.VALIDATION_FAILED, "days must be 1, 7, 30 or 90.");
+    }
+    CachedSource<List<CandleRow>> source =
+        ohlc.computeIfAbsent(
+            asset.name() + ":" + days,
+            key -> new CachedSource<>("candles " + key, props.ohlcTtl()));
+    Result<List<CandleRow>> r =
+        source.get(
+            () -> client.ohlc(asset.coinGeckoId(), days),
+            () -> MockMarketData.ohlc(asset, days, clock.instant()));
+    List<Candle> candles =
+        r.value().stream()
+            .map(
+                c ->
+                    new Candle(
+                        c.time() / 1000,
+                        Decimals.price(c.open()),
+                        Decimals.price(c.high()),
+                        Decimals.price(c.low()),
+                        Decimals.price(c.close())))
+            .toList();
+    return new OhlcSeries(asset.name(), days, candles, r.freshness());
+  }
+
+  private Result<List<MarketRow>> loadMarkets() {
+    return markets.get(() -> client.markets(TrackedAsset.coinGeckoIds()), MockMarketData::markets);
+  }
+
+  private static BigDecimal orPrice(BigDecimal value, MarketRow row) {
+    return value != null ? value : row.price();
+  }
+
+  private static TrackedAsset tracked(String symbol) {
+    return TrackedAsset.fromSymbol(symbol).orElseThrow(() -> unknown(symbol));
+  }
+
+  private static ApiException unknown(String symbol) {
+    return new ApiException(
+        HttpStatus.NOT_FOUND, ErrorCode.UNKNOWN_ASSET, "Horizon does not list that coin.");
+  }
+
+  private static Optional<MarketRow> find(List<MarketRow> rows, TrackedAsset asset) {
+    return rows.stream()
+        .filter(row -> TrackedAsset.fromCoinGeckoId(row.id()).orElse(null) == asset)
+        .findFirst();
+  }
+
+  private static AssetQuote quote(TrackedAsset asset, MarketRow row) {
+    List<BigDecimal> points = row.sparkline7d() == null ? List.of() : row.sparkline7d();
+    List<String> spark = new ArrayList<>();
+    for (int i = 0; i < points.size(); i += SPARKLINE_STEP) {
+      spark.add(Decimals.price(points.get(i)));
+    }
+    if (!points.isEmpty() && (points.size() - 1) % SPARKLINE_STEP != 0) {
+      spark.add(Decimals.price(points.get(points.size() - 1)));
+    }
+    return new AssetQuote(
+        asset.name(),
+        asset.displayName(),
+        Decimals.price(row.price()),
+        Decimals.percent(row.change24hPercent()),
+        row.imageUrl(),
+        spark);
+  }
+
+  record Result<T>(T value, Freshness freshness) {}
+
+  /**
+   * One cached CoinGecko response. Synchronized so concurrent requests share a single upstream call
+   * instead of stampeding it. After a failure, CoinGecko is left alone for retry-after-failure.
+   */
+  private final class CachedSource<T> {
+    private final String label;
+    private final Duration ttl;
+    private T value;
+    private Instant fetchedAt;
+    private Instant failedAt;
+
+    CachedSource(String label, Duration ttl) {
+      this.label = label;
+      this.ttl = ttl;
+    }
+
+    synchronized Result<T> get(Supplier<T> fetch, Supplier<T> mock) {
+      Instant now = clock.instant();
+      if (value != null && !olderThan(fetchedAt, ttl, now)) {
+        return new Result<>(value, freshness("live", fetchedAt, now));
+      }
+      boolean backingOff = failedAt != null && !olderThan(failedAt, props.retryAfterFailure(), now);
+      if (!backingOff) {
+        try {
+          T fetched = fetch.get();
+          value = fetched;
+          fetchedAt = now;
+          failedAt = null;
+          return new Result<>(fetched, freshness("live", now, now));
+        } catch (CoinGeckoException e) {
+          failedAt = now;
+          log.warn("CoinGecko {} unavailable, serving fallback: {}", label, e.getMessage());
+        }
+      }
+      if (value != null) {
+        return new Result<>(value, freshness("cache", fetchedAt, now));
+      }
+      return new Result<>(mock.get(), new Freshness(true, "mock", now));
+    }
+
+    private Freshness freshness(String source, Instant asOf, Instant now) {
+      return new Freshness(olderThan(asOf, props.staleAfter(), now), source, asOf);
+    }
+  }
+
+  private static boolean olderThan(Instant then, Duration age, Instant now) {
+    return then.plus(age).isBefore(now);
+  }
+}

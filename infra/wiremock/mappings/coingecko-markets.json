@@ -3,9 +3,6 @@
   "response": {
     "status": 200,
     "headers": { "Content-Type": "application/json" },
-    "jsonBody": [
-      { "id": "bitcoin", "symbol": "btc", "name": "Bitcoin", "current_price": 65000.0, "price_change_percentage_24h": 1.25, "total_volume": 25000000000, "last_updated": "2026-01-01T00:00:00Z" },
-      { "id": "ethereum", "symbol": "eth", "name": "Ethereum", "current_price": 3200.0, "price_change_percentage_24h": -0.8, "total_volume": 12000000000, "last_updated": "2026-01-01T00:00:00Z" }
-    ]
+    "bodyFileName": "coingecko-markets.json"
   }
 }
