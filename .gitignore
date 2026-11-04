@@ -48,3 +48,6 @@ npm-debug.log*
 # Claude
 CLAUDE.local.md
 .claude/settings.local.json
+
+# Local build of scripts/launcher (scripts/launcher/build.cmd)
+/Start Horizon.exe
