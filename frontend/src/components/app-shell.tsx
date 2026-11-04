@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { Badge } from "@/components/ui/badge";
+import { Logo } from "@/components/brand/logo";
 import { MobileNav, SidebarNav } from "./app-nav";
 import { DisclaimerBanner } from "./disclaimer-banner";
 import { UserMenu } from "./user-menu";
@@ -7,28 +9,40 @@ import { UserMenu } from "./user-menu";
 export function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex min-h-screen">
-      <aside className="hidden w-60 shrink-0 flex-col gap-6 border-r bg-sidebar p-4 text-sidebar-foreground md:flex">
-        <Link href="/dashboard" className="px-2.5 text-lg font-semibold">
-          Horizon
-        </Link>
-        <SidebarNav />
-        <div className="mt-auto">
+      <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-r bg-sidebar text-sidebar-foreground md:flex">
+        <div className="flex h-16 items-center gap-2 border-b px-5">
+          <Link href="/dashboard" aria-label="Horizon dashboard">
+            <Logo />
+          </Link>
+          <Badge variant="outline" className="ml-auto text-muted-foreground">
+            Practice
+          </Badge>
+        </div>
+        <div className="flex flex-1 flex-col gap-6 overflow-y-auto p-3">
+          <div className="flex flex-col gap-1">
+            <p className="px-3 pb-1 text-[0.7rem] font-semibold tracking-wider text-muted-foreground uppercase">
+              Menu
+            </p>
+            <SidebarNav />
+          </div>
+        </div>
+        <div className="border-t p-3">
           <UserMenu showName />
         </div>
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex items-center justify-between border-b px-4 py-3 md:hidden">
-          <Link href="/dashboard" className="text-lg font-semibold">
-            Horizon
+        <header className="sticky top-0 z-20 flex h-14 items-center justify-between border-b bg-background/85 px-4 backdrop-blur md:hidden">
+          <Link href="/dashboard" aria-label="Horizon dashboard">
+            <Logo />
           </Link>
           <div className="flex items-center gap-2">
             <UserMenu />
             <MobileNav />
           </div>
         </header>
-        <div className="flex flex-1 flex-col gap-6 p-4 md:p-8">
+        <div className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-6 px-4 py-6 md:px-8 md:py-8">
           <DisclaimerBanner />
-          <main>{children}</main>
+          <main className="min-w-0">{children}</main>
         </div>
       </div>
     </div>
