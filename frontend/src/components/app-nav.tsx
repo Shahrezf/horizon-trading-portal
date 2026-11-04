@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import {
   BotIcon,
   ChartCandlestickIcon,
+  LayoutDashboardIcon,
   MenuIcon,
   WalletIcon,
   type LucideIcon,
@@ -27,8 +28,9 @@ type NavItem = {
 };
 
 const NAV: NavItem[] = [
-  { href: "/dashboard", label: "Portfolio", icon: WalletIcon },
+  { href: "/dashboard", label: "Dashboard", icon: LayoutDashboardIcon },
   { href: "/markets", label: "Markets", icon: ChartCandlestickIcon },
+  { href: "/portfolio", label: "Portfolio", icon: WalletIcon },
   { href: "/advisor", label: "AI Advisor", icon: BotIcon, comingIn: "v2" },
 ];
 

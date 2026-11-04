@@ -12,6 +12,9 @@ import type { components } from "./schema";
 
 export type ErrorCode = components["schemas"]["ProblemDetail"]["code"];
 export type CurrentUser = components["schemas"]["CurrentUser"];
+export type Portfolio = components["schemas"]["Portfolio"];
+export type Holding = components["schemas"]["Holding"];
+export type AssetQuote = components["schemas"]["AssetQuote"];
 
 const CSRF_COOKIE = "XSRF-TOKEN";
 const CSRF_HEADER = "X-XSRF-TOKEN";
