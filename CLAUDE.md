@@ -68,7 +68,7 @@ AI service (`cd ai-service`): `ruff check .`, `ruff format --check .`, `pytest`
 
 - Passwords: BCrypt (Spring `PasswordEncoder`)
 - Access token: signed JWT (HS256, key from `JWT_SIGNING_KEY`), 15 min, cookie `hz_access`,
-  HttpOnly, SameSite=Lax, Path=/, Secure controlled by `app.cookies.secure` (false locally)
+  HttpOnly, SameSite=Lax, Path=/, Secure controlled by `app.security.secure-cookies` (`SECURE_COOKIES`) (false locally)
 - Refresh token: opaque random 32 bytes, stored only as SHA-256 hash in `refresh_sessions` with a
   `family_id`. 7 days. Cookie `hz_refresh`, HttpOnly, Path=/api/v1/auth
 - Rotation: every `/auth/refresh` marks the old row used and issues a new one in the same family
