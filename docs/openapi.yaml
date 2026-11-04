@@ -638,7 +638,11 @@ components:
         source:
           type: string
           enum: [live, cache, snapshot, mock]
-          description: Where the data came from (NFR-05 fallback order is live, cache, snapshot, mock)
+          description: |
+            Where the data came from (NFR-05 fallback order is live, cache, snapshot, mock).
+            `live` is a CoinGecko response still inside its cache TTL (2 min for prices, 10 min
+            for candles). `cache` is the last good response, served because a refresh failed.
+            `mock` is generated data, served when CoinGecko failed and nothing was cached.
         asOf:
           type: string
           format: date-time
@@ -829,6 +833,10 @@ components:
           type: string
           format: uri
           nullable: true
+        sparkline:
+          type: array
+          description: About 42 prices over the last 7 days, oldest first, for small trend charts. Empty when unavailable.
+          items: { $ref: "#/components/schemas/Price" }
     AssetList:
       type: object
       required: [assets, freshness]

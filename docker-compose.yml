@@ -35,8 +35,9 @@ services:
       # Plain http on localhost; every deployed environment keeps Secure cookies on
       SECURE_COOKIES: ${SECURE_COOKIES:-false}
       AI_SERVICE_URL: http://ai-service:8000
-      # Local dev points CoinGecko at WireMock so we never burn the monthly cap
-      COINGECKO_BASE_URL: http://wiremock:8080/coingecko/api/v3
+      # COINGECKO_BASE_URL in .env (https://api.coingecko.com/api/v3) uses live prices with
+      # COINGECKO_API_KEY. Leave it blank to use the WireMock stubs and save the monthly quota.
+      COINGECKO_BASE_URL: ${COINGECKO_BASE_URL:-http://wiremock:8080/coingecko/api/v3}
     ports:
       - "8080:8080"
     depends_on:

@@ -372,7 +372,10 @@ export interface components {
             /** @description True when the price is past its TTL. Show the stale badge; trading is refused. */
             stale: boolean;
             /**
-             * @description Where the data came from (NFR-05 fallback order is live, cache, snapshot, mock)
+             * @description Where the data came from (NFR-05 fallback order is live, cache, snapshot, mock).
+             *     `live` is a CoinGecko response still inside its cache TTL (2 min for prices, 10 min
+             *     for candles). `cache` is the last good response, served because a refresh failed.
+             *     `mock` is generated data, served when CoinGecko failed and nothing was cached.
              * @enum {string}
              */
             source: "live" | "cache" | "snapshot" | "mock";
@@ -517,6 +520,8 @@ export interface components {
             change24hPercent: components["schemas"]["Percent"];
             /** Format: uri */
             imageUrl?: string | null;
+            /** @description About 42 prices over the last 7 days, oldest first, for small trend charts. Empty when unavailable. */
+            sparkline?: components["schemas"]["Price"][];
         };
         AssetList: {
             assets: components["schemas"]["AssetQuote"][];

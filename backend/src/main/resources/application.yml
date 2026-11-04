@@ -48,6 +48,15 @@ app:
   coingecko:
     base-url: ${COINGECKO_BASE_URL:https://api.coingecko.com/api/v3}
     api-key: ${COINGECKO_API_KEY:}
+    # Demo keys use x-cg-demo-api-key. Pro keys use x-cg-pro-api-key and pro-api.coingecko.com
+    api-key-header: ${COINGECKO_API_KEY_HEADER:x-cg-demo-api-key}
+    # The free Demo plan allows about 10k calls a month. Prices are fetched at most every 2 min
+    # and only while someone is using the app; candles every 10 min per coin and range.
+    markets-ttl: 2m
+    ohlc-ttl: 10m
+    stale-after: 10m
+    retry-after-failure: 30s
+    timeout: 5s
   ai-service:
     url: ${AI_SERVICE_URL:http://localhost:8000}
     timeout-seconds: ${AI_TIMEOUT_SECONDS:5}
