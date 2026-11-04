@@ -100,12 +100,10 @@ export function LoginForm({ next }: { next: string }) {
         >
           {pending ? "Logging in..." : "Log in"}
         </Button>
-        <p className="text-sm text-muted-foreground">
-          New to Horizon?{" "}
-          <Link href="/register" className="text-foreground underline">
-            Create an account
-          </Link>
-        </p>
+        <p className="mt-1 text-sm text-muted-foreground">New to Horizon?</p>
+        <Button asChild variant="outline" className="w-full">
+          <Link href="/register">Create an account</Link>
+        </Button>
       </CardFooter>
     </Card>
   );

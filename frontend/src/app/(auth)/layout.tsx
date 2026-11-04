@@ -32,40 +32,39 @@ export default function AuthLayout({
 }) {
   return (
     <div className="grid min-h-screen lg:grid-cols-[1fr_minmax(0,34rem)]">
-      <aside className="relative hidden overflow-hidden bg-primary text-primary-foreground lg:flex lg:flex-col lg:justify-between lg:p-12">
+      <aside className="bg-horizon-deep relative hidden overflow-hidden text-white lg:flex lg:flex-col lg:p-12">
         <HorizonArt />
         <Link
           href="/"
-          className="relative w-fit [&_rect]:fill-primary-foreground [&_path]:stroke-primary"
+          className="relative w-fit [&_path]:stroke-[oklch(0.42_0.17_264)] [&_rect]:fill-white"
         >
           <Logo />
         </Link>
-        <div className="relative max-w-md">
+        {/* Copy sits in the top half so the chart below never runs behind it */}
+        <div className="relative mt-16 max-w-md xl:mt-20">
           <h2 className="text-4xl leading-tight font-semibold tracking-tight">
             Learn to trade crypto before you spend a cent.
           </h2>
           <ul className="mt-10 flex flex-col gap-6">
             {POINTS.map(({ icon: Icon, title, text }) => (
               <li key={title} className="flex gap-4">
-                <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary-foreground/12 ring-1 ring-primary-foreground/20">
+                <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-white/12 ring-1 ring-white/20">
                   <Icon aria-hidden className="size-5" />
                 </span>
                 <span>
                   <span className="block font-medium">{title}</span>
-                  <span className="block text-sm text-primary-foreground/75">
-                    {text}
-                  </span>
+                  <span className="block text-sm text-white/75">{text}</span>
                 </span>
               </li>
             ))}
           </ul>
         </div>
-        <p className="relative text-xs text-primary-foreground/60">
-          INFO 4290 · Team 6 · Practice mode only
+        <p className="relative mt-auto text-xs text-white/70">
+          INFO 4290 · Team 6
         </p>
       </aside>
 
-      <main className="flex flex-col justify-center gap-6 px-4 py-12 sm:px-12">
+      <main className="bg-horizon flex flex-col justify-center gap-6 px-4 py-12 sm:px-12">
         <div className="mx-auto flex w-full max-w-sm flex-col gap-6">
           <Link href="/" className="w-fit lg:hidden">
             <Logo />
@@ -78,7 +77,7 @@ export default function AuthLayout({
   );
 }
 
-/** Decorative rising line and horizon glow behind the brand panel. */
+/** Decorative rising line and horizon glow along the bottom of the brand panel. */
 function HorizonArt() {
   return (
     <svg
@@ -88,29 +87,29 @@ function HorizonArt() {
       className="pointer-events-none absolute inset-0 size-full"
     >
       <defs>
-        <radialGradient id="glow" cx="80%" cy="100%" r="70%">
-          <stop offset="0%" stopColor="white" stopOpacity="0.28" />
+        <radialGradient id="glow" cx="85%" cy="100%" r="65%">
+          <stop offset="0%" stopColor="white" stopOpacity="0.2" />
           <stop offset="100%" stopColor="white" stopOpacity="0" />
         </radialGradient>
         <linearGradient id="fade" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="white" stopOpacity="0.22" />
+          <stop offset="0%" stopColor="white" stopOpacity="0.16" />
           <stop offset="100%" stopColor="white" stopOpacity="0" />
         </linearGradient>
       </defs>
       <rect width="600" height="800" fill="url(#glow)" />
       <path
-        d="M0 690 L60 672 L110 684 L170 640 L230 655 L290 600 L340 618 L400 560 L455 572 L510 515 L600 470 L600 800 L0 800 Z"
+        d="M0 760 L60 748 L110 756 L170 726 L230 736 L290 698 L340 710 L400 670 L455 678 L510 640 L600 608 L600 800 L0 800 Z"
         fill="url(#fade)"
       />
       <path
-        d="M0 690 L60 672 L110 684 L170 640 L230 655 L290 600 L340 618 L400 560 L455 572 L510 515 L600 470"
+        d="M0 760 L60 748 L110 756 L170 726 L230 736 L290 698 L340 710 L400 670 L455 678 L510 640 L600 608"
         fill="none"
         stroke="white"
-        strokeOpacity="0.55"
+        strokeOpacity="0.5"
         strokeWidth="2.5"
         strokeLinejoin="round"
       />
-      <circle cx="510" cy="515" r="5" fill="white" />
+      <circle cx="510" cy="640" r="5" fill="white" />
     </svg>
   );
 }
