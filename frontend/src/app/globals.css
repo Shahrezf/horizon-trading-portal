@@ -163,6 +163,46 @@
     font-variant-numeric: tabular-nums;
     letter-spacing: -0.01em;
   }
+
+  /* Public pages: soft blue glow over the page background, works in light and dark */
+  .bg-horizon {
+    background:
+      radial-gradient(
+        ellipse 90% 60% at 50% -10%,
+        color-mix(in oklch, var(--primary) 30%, transparent),
+        transparent 70%
+      ),
+      radial-gradient(
+        ellipse 50% 40% at 100% 60%,
+        color-mix(in oklch, var(--chart-3) 12%, transparent),
+        transparent 70%
+      ),
+      radial-gradient(
+        ellipse 50% 40% at 0% 100%,
+        color-mix(in oklch, var(--primary) 14%, transparent),
+        transparent 70%
+      ),
+      var(--background);
+  }
+
+  /* Brand panel and call-to-action band: deep blue in both themes, white text on top */
+  .bg-horizon-deep {
+    background: linear-gradient(
+      155deg,
+      oklch(0.52 0.19 262) 0%,
+      oklch(0.4 0.17 264) 45%,
+      oklch(0.26 0.1 266) 100%
+    );
+  }
+
+  /* Faint grid that fades out, for hero backdrops */
+  .bg-grid-fade {
+    background-image:
+      linear-gradient(to right, var(--border) 1px, transparent 1px),
+      linear-gradient(to bottom, var(--border) 1px, transparent 1px);
+    background-size: 56px 56px;
+    mask-image: radial-gradient(ellipse 70% 55% at 50% 0%, black, transparent);
+  }
 }
 
 @keyframes live-ping {

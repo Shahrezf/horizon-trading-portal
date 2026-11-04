@@ -122,12 +122,12 @@ export function RegisterForm({ next }: { next: string }) {
         >
           {pending ? "Creating account..." : "Create account"}
         </Button>
-        <p className="text-sm text-muted-foreground">
-          Already have an account?{" "}
-          <Link href="/login" className="text-foreground underline">
-            Log in
-          </Link>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Already have an account?
         </p>
+        <Button asChild variant="outline" className="w-full">
+          <Link href="/login">Log in</Link>
+        </Button>
       </CardFooter>
     </Card>
   );
