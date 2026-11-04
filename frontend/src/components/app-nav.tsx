@@ -43,31 +43,30 @@ export function SidebarNav() {
   const pathname = usePathname();
 
   return (
-    <nav aria-label="Main" className="flex flex-col gap-1">
+    <nav aria-label="Main" className="flex flex-col gap-0.5">
       {NAV.map(({ href, label, icon: Icon, comingIn }) =>
         comingIn ? (
-          <Button key={href} variant="ghost" disabled className="justify-start">
-            <Icon />
+          <span
+            key={href}
+            aria-disabled
+            className="flex h-9 items-center gap-3 rounded-lg px-3 text-sm text-muted-foreground/70"
+          >
+            <Icon aria-hidden className="size-4" />
             {label}
             <Badge variant="outline" className="ml-auto">
               {comingIn}
             </Badge>
-          </Button>
+          </span>
         ) : (
-          <Button
+          <Link
             key={href}
-            asChild
-            variant={isActive(pathname, href) ? "secondary" : "ghost"}
-            className="justify-start"
+            href={href}
+            aria-current={isActive(pathname, href) ? "page" : undefined}
+            className="flex h-9 items-center gap-3 rounded-lg px-3 text-sm font-medium text-sidebar-foreground/80 transition-colors hover:bg-sidebar-accent/60 hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:outline-none aria-[current=page]:bg-sidebar-accent aria-[current=page]:text-sidebar-accent-foreground"
           >
-            <Link
-              href={href}
-              aria-current={isActive(pathname, href) ? "page" : undefined}
-            >
-              <Icon />
-              {label}
-            </Link>
-          </Button>
+            <Icon aria-hidden className="size-4" />
+            {label}
+          </Link>
         ),
       )}
     </nav>

@@ -59,3 +59,25 @@ export function formatPercent(value: string) {
 export function isNegative(value: string) {
   return value.trim().startsWith("-");
 }
+
+const compactUsd = new Intl.NumberFormat("en-US", {
+  style: "currency",
+  currency: "USD",
+  notation: "compact",
+  maximumFractionDigits: 2,
+});
+
+/** "1280000000000.00" -> "$1.28T", for market cap and volume */
+export function formatCompactMoney(value: string) {
+  return compactUsd.format(value as Intl.StringNumericLiteral);
+}
+
+const clock = new Intl.DateTimeFormat("en-US", {
+  hour: "numeric",
+  minute: "2-digit",
+});
+
+/** ISO date-time -> "2:05 PM" in the viewer's time zone */
+export function formatClock(iso: string) {
+  return clock.format(new Date(iso));
+}
