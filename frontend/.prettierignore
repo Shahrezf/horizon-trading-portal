@@ -4,3 +4,4 @@ node_modules
 coverage
 package-lock.json
 src/lib/api/schema.d.ts
+next-env.d.ts
