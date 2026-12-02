@@ -45,8 +45,7 @@ export function AllocationChart({ portfolio }: { portfolio: Portfolio }) {
           <ChartTooltip
             content={({ active, payload }) => {
               const p = payload?.[0]?.payload as
-                | (typeof slices)[number]
-                | undefined;
+                (typeof slices)[number] | undefined;
               if (!active || !p) return null;
               return (
                 <div className="rounded-lg bg-foreground px-2.5 py-1.5 text-xs text-background shadow-lg">
