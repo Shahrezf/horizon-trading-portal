@@ -1,5 +1,5 @@
 # Runtime dependencies (pinned). v2 adds pandas, scikit-learn and an LLM client.
-fastapi==0.143.0
+fastapi==0.165.0
 # Pinned explicitly: older Starlette (pulled in by FastAPI <0.12x) has known CVEs
 # that fail pip-audit. Needs >= 1.3.1.
 starlette==1.7.0
