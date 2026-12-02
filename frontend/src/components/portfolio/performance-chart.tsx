@@ -76,8 +76,7 @@ export function PerformanceChart({ points }: { points: SamplePoint[] }) {
           cursor={{ strokeDasharray: "3 3" }}
           content={({ active, payload }) => {
             const p = payload?.[0]?.payload as
-              | (typeof data)[number]
-              | undefined;
+              (typeof data)[number] | undefined;
             if (!active || !p) return null;
             return (
               <div className="rounded-lg bg-foreground px-2.5 py-1.5 text-xs text-background shadow-lg">
