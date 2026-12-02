@@ -3,5 +3,5 @@ fastapi==0.165.0
 # Pinned explicitly: older Starlette (pulled in by FastAPI <0.12x) has known CVEs
 # that fail pip-audit. Needs >= 1.3.1.
 starlette==1.7.0
-uvicorn[standard]==0.35.0
+uvicorn[standard]==0.55.0
 pydantic==2.11.7
