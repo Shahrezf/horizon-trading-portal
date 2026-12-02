@@ -186,6 +186,17 @@ class AuthIntegrationTest {
     assertThat(auditLog.findByEventType(AuditEvent.CSRF_REJECTED)).hasSize(1);
   }
 
+  @Test
+  void authenticatedRequestKeepsTheCsrfCookie() throws Exception {
+    // NFR-02: a signed-in GET must not delete XSRF-TOKEN, or the next POST fails CSRF
+    MvcResult registered = register("ada@example.com");
+    mvc.perform(
+            get("/api/v1/auth/me")
+                .cookie(accessCookie(registered), new Cookie("XSRF-TOKEN", "existing-token")))
+        .andExpect(status().isOk())
+        .andExpect(cookie().doesNotExist("XSRF-TOKEN"));
+  }
+
   // ---------------------------------------------------------------- refresh rotation
 
   @Test
