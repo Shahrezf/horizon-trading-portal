@@ -52,8 +52,8 @@ function readCookie(name: string): string | undefined {
   return match ? decodeURIComponent(match.split("=")[1]) : undefined;
 }
 
-async function ensureCsrfToken(forceNew = false): Promise<string | undefined> {
-  let token = forceNew ? undefined : readCookie(CSRF_COOKIE);
+async function ensureCsrfToken(): Promise<string | undefined> {
+  let token = readCookie(CSRF_COOKIE);
   if (!token) {
     await fetch("/api/v1/auth/csrf", { credentials: "same-origin" });
     token = readCookie(CSRF_COOKIE);
@@ -95,12 +95,10 @@ function redirectToLogin() {
   window.location.replace(`/login?next=${next}`);
 }
 
-type Attempt = { refreshed: boolean; newCsrf: boolean };
-
 export async function apiFetch<T>(
   path: string,
   init: RequestInit = {},
-  attempt: Attempt = { refreshed: false, newCsrf: false },
+  refreshed = false,
 ): Promise<T> {
   const method = (init.method ?? "GET").toUpperCase();
   const headers = new Headers(init.headers);
@@ -109,7 +107,7 @@ export async function apiFetch<T>(
     headers.set("Content-Type", "application/json");
   }
   if (!SAFE_METHODS.has(method)) {
-    const token = await ensureCsrfToken(attempt.newCsrf);
+    const token = await ensureCsrfToken();
     if (token) headers.set(CSRF_HEADER, token);
   }
 
@@ -121,8 +119,8 @@ export async function apiFetch<T>(
   });
 
   if (res.status === 401 && !NO_REFRESH_PATHS.has(path)) {
-    if (!attempt.refreshed && (await refreshSession())) {
-      return apiFetch<T>(path, init, { ...attempt, refreshed: true });
+    if (!refreshed && (await refreshSession())) {
+      return apiFetch<T>(path, init, true);
     }
     redirectToLogin();
     throw new ApiError(401, "Please log in to continue.", "UNAUTHENTICATED");
@@ -141,10 +139,6 @@ export async function apiFetch<T>(
 
   const body = await res.json();
   if (!res.ok) {
-    // A missing or stale XSRF cookie: fetch a fresh token and try once more.
-    if (body?.code === "CSRF_INVALID" && !attempt.newCsrf) {
-      return apiFetch<T>(path, init, { ...attempt, newCsrf: true });
-    }
     throw new ApiError(
       res.status,
       body?.detail ?? "Request failed",

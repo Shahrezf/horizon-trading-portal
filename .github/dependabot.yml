@@ -51,6 +51,11 @@ updates:
     schedule: { interval: weekly, day: monday }
     commit-message: { prefix: "chore(docker)" }
     ignore:
-      # v1 build: major upgrades are a deliberate team decision, not a bot PR
+      # v1 build: runtime upgrades are a deliberate team decision, not a bot PR.
+      # Image tags encode the runtime (python:3.12, temurin-21), so a jump such as
+      # 3.12 -> 3.15 counts as "minor" here. Only patch and digest updates come through.
       - dependency-name: "*"
-        update-types: ["version-update:semver-major"]
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      # maven:3.9-eclipse-temurin-21 keeps the JDK in the tag suffix, which Dependabot
+      # cannot compare. It is the build stage only, so leave it to the team.
+      - dependency-name: "maven"
