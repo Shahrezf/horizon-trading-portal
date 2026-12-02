@@ -1,0 +1,50 @@
+# Render Blueprint (T6): the Spring Boot backend and the FastAPI AI service.
+# Render dashboard > New > Blueprint > pick this repo. Values marked sync: false
+# are asked for once in the dashboard and never stored here.
+# The frontend is on Vercel (horizon.shahrez.com) and the database on Neon.
+# See docs/setup/deployment.md.
+services:
+  - type: web
+    name: horizon-backend
+    runtime: docker
+    plan: free
+    region: oregon
+    branch: main
+    # Build context is the repo root so the image can include db/migrations
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/v1/health
+    buildFilter:
+      paths: ["backend/**", "db/migrations/**", "render.yaml"]
+    envVars:
+      # Neon DIRECT (not -pooler) connection, JDBC form:
+      # jdbc:postgresql://<host>/<db>?sslmode=require
+      - key: DB_URL
+        sync: false
+      - key: DB_USER
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+      # Random base64 256-bit value, generated once by Render (needs >= 32 bytes)
+      - key: JWT_SIGNING_KEY
+        generateValue: true
+      - key: COINGECKO_API_KEY
+        sync: false
+      - key: FRONTEND_ORIGIN
+        value: https://horizon.shahrez.com
+      # Public URL of horizon-ai (free services have no private network). Unused until v2.
+      - key: AI_SERVICE_URL
+        sync: false
+      # SECURE_COOKIES is deliberately unset: it defaults to true.
+
+  - type: web
+    name: horizon-ai
+    runtime: docker
+    plan: free
+    region: oregon
+    branch: main
+    dockerfilePath: ./ai-service/Dockerfile
+    dockerContext: ./ai-service
+    healthCheckPath: /health
+    buildFilter:
+      paths: ["ai-service/**", "render.yaml"]

@@ -86,4 +86,5 @@ AI service (`cd ai-service`): `ruff check .`, `ruff format --check .`, `pytest`
 ## Current focus
 
 Local demo: register → login → dashboard with disclaimer → refresh stays logged in → logout →
-dashboard redirects to login. Tasks T3, T4 (auth part), T5, T7, T8. Deployment (T6) is deferred.
+dashboard redirects to login. Tasks T3, T4 (auth part), T5, T7, T8 are done. Now: T6 deployment to https://horizon.shahrez.com
+(Vercel + Render + Neon, see `docs/setup/deployment.md`), then T11 Unit + Alpaca.
