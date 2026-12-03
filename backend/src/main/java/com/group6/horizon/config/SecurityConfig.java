@@ -40,12 +40,16 @@ public class SecurityConfig {
     "/api/v1/auth/register", "/api/v1/auth/login", "/api/v1/auth/refresh", "/api/v1/auth/logout"
   };
 
+  /** Public only while springdoc serves them (local dev). Otherwise denied like any other path. */
   private static final String[] API_DOCS = {
     "/v3/api-docs", "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html"
   };
 
   @Value("${app.security.secure-cookies:true}")
   private boolean secureCookies;
+
+  @Value("${springdoc.api-docs.enabled:false}")
+  private boolean apiDocsEnabled;
 
   @Bean
   SecurityFilterChain securityFilterChain(
@@ -80,15 +84,16 @@ public class SecurityConfig {
                     .accessDeniedHandler(accessDenied)
                     .jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter())))
         .authorizeHttpRequests(
-            auth ->
-                auth.requestMatchers(HttpMethod.GET, PUBLIC_GET)
-                    .permitAll()
-                    .requestMatchers(HttpMethod.POST, PUBLIC_POST)
-                    .permitAll()
-                    .requestMatchers(API_DOCS)
-                    .permitAll()
-                    .anyRequest()
-                    .authenticated());
+            auth -> {
+              auth.requestMatchers(HttpMethod.GET, PUBLIC_GET)
+                  .permitAll()
+                  .requestMatchers(HttpMethod.POST, PUBLIC_POST)
+                  .permitAll();
+              if (apiDocsEnabled) {
+                auth.requestMatchers(HttpMethod.GET, API_DOCS).permitAll();
+              }
+              auth.anyRequest().authenticated();
+            });
     return http.build();
   }
 

@@ -31,9 +31,14 @@ management:
       probes:
         enabled: true
 
+# OpenAPI JSON and Swagger UI. Off unless API_DOCS_ENABLED=true (docker compose turns it on
+# locally). Deployed environments leave it unset, so the routes are not served or permitted.
 springdoc:
   api-docs:
+    enabled: ${API_DOCS_ENABLED:false}
     path: /v3/api-docs
+  swagger-ui:
+    enabled: ${API_DOCS_ENABLED:false}
 
 app:
   security:
