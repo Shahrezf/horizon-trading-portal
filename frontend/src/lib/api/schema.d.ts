@@ -188,23 +188,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/bank/link-token": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Create a Plaid Link token to open Plaid Link in the browser */
-        post: operations["createLinkToken"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/bank/accounts": {
         parameters: {
             query?: never;
@@ -212,16 +195,37 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List the user's linked mock bank accounts */
+        /** The user's linked sandbox bank account (empty until linked) */
         get: operations["listLinkedAccounts"];
         put?: never;
         /**
-         * Exchange the Plaid public token and save the linked account (TC007, TC031)
-         * @description The backend exchanges the public token for an access token, encrypts it
-         *     (AES-GCM) and stores it in `linked_accounts`. The access token is never
-         *     returned to the browser (NFR-04). On failure nothing is saved.
+         * Open the Unit bank account and Alpaca brokerage account and link them (TC007, TC031)
+         * @description Creates a Unit sandbox customer and checking account, gives it a starting
+         *     practice balance, creates an Alpaca sandbox brokerage account with crypto
+         *     enabled, and links the two with an ACH relationship. No request body: the
+         *     backend uses fixed sandbox test identity data, never the user's real details.
+         *     Safe to call again: if the user is already linked, the existing account is
+         *     returned with 200. If a provider fails, the user can retry and the backend
+         *     resumes from the last completed step.
          */
         post: operations["linkBankAccount"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/wallet": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Practice wallet cash and buying power, read from the Alpaca sandbox account */
+        get: operations["getWallet"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -237,7 +241,13 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Move mock funds from a linked account into the practice wallet (TC008, TC009) */
+        /**
+         * Move practice money from the Unit account into the Alpaca wallet (TC008, TC009)
+         * @description Sends a sandbox ACH payment out of the user's Unit account and records a
+         *     matching incoming ACH transfer on the Alpaca account. Both provider calls
+         *     carry an idempotency key derived from `Idempotency-Key`, so a retry never
+         *     moves money twice.
+         */
         post: operations["fundWallet"];
         delete?: never;
         options?: never;
@@ -457,7 +467,7 @@ export interface components {
              * @description Stable machine-readable code. The UI switches on this, not on `detail`.
              * @enum {string}
              */
-            code: "VALIDATION_FAILED" | "UNAUTHENTICATED" | "SESSION_REVOKED" | "INVALID_CREDENTIALS" | "EMAIL_TAKEN" | "EMAIL_ALREADY_VERIFIED" | "VERIFICATION_TOKEN_INVALID" | "VERIFICATION_TOKEN_EXPIRED" | "CSRF_INVALID" | "FORBIDDEN" | "NOT_FOUND" | "UNKNOWN_ASSET" | "ACCOUNT_NOT_FOUND" | "RATE_LIMITED" | "PLAID_ERROR" | "INSUFFICIENT_FUNDS" | "INSUFFICIENT_HOLDINGS" | "PRICE_STALE" | "IDEMPOTENCY_KEY_REUSED" | "INTERNAL_ERROR";
+            code: "VALIDATION_FAILED" | "UNAUTHENTICATED" | "SESSION_REVOKED" | "INVALID_CREDENTIALS" | "EMAIL_TAKEN" | "EMAIL_ALREADY_VERIFIED" | "VERIFICATION_TOKEN_INVALID" | "VERIFICATION_TOKEN_EXPIRED" | "CSRF_INVALID" | "FORBIDDEN" | "NOT_FOUND" | "UNKNOWN_ASSET" | "ACCOUNT_NOT_FOUND" | "RATE_LIMITED" | "BANK_PROVIDER_ERROR" | "BROKER_ERROR" | "INSUFFICIENT_FUNDS" | "INSUFFICIENT_HOLDINGS" | "PRICE_STALE" | "IDEMPOTENCY_KEY_REUSED" | "INTERNAL_ERROR";
             /** @description Field name to message, only for VALIDATION_FAILED */
             fieldErrors?: {
                 [key: string]: string;
@@ -512,40 +522,33 @@ export interface components {
             /** @description True once a bank is linked and the wallet has been funded. Route to /dashboard when true. */
             complete: boolean;
         };
-        LinkToken: {
-            /**
-             * @description Short-lived token for Plaid Link only. Not an access token.
-             * @example link-sandbox-af1a0311-da53-4636-b754-dd15cc058176
-             */
-            linkToken: string;
-            /** Format: date-time */
-            expiration: string;
-        };
-        LinkBankRequest: {
-            /**
-             * @description From Plaid Link's onSuccess callback
-             * @example public-sandbox-b0e2c4ee-a763-4df5-bfe9-46a46bce993d
-             */
-            publicToken: string;
-            /** @description The Plaid account the user selected in Link */
-            accountId: string;
-            /** @example First Platypus Bank */
-            institutionName?: string;
-        };
         LinkedAccount: {
             /** Format: uuid */
             id: string;
-            /** @example First Platypus Bank */
+            /** @example Unit Sandbox Bank */
             institutionName: string;
-            /** @example Plaid Checking */
+            /** @example Checking */
             accountName: string;
             /**
-             * @description Last 4 digits from Plaid Sandbox
-             * @example 0000
+             * @description Last 4 digits of the Unit sandbox account number. The full number is never returned.
+             * @example 4321
              */
             mask: string;
+            /** @description Available balance of the Unit sandbox checking account */
+            bankBalance: components["schemas"]["Money"];
+            /**
+             * @description ACTIVE once both accounts are open and the ACH link is approved
+             * @enum {string}
+             */
+            status: "PENDING" | "ACTIVE" | "FAILED";
             /** Format: date-time */
             linkedAt: string;
+        };
+        Wallet: {
+            /** @description Settled practice cash in the Alpaca sandbox account */
+            cashBalance: components["schemas"]["Money"];
+            /** @description What the user can spend on a trade right now */
+            buyingPower: components["schemas"]["Money"];
         };
         DepositRequest: {
             /** Format: uuid */
@@ -559,6 +562,11 @@ export interface components {
             /** Format: uuid */
             linkedAccountId: string;
             amount: components["schemas"]["Money"];
+            /**
+             * @description COMPLETED once Alpaca reports the transfer settled (instant in the sandbox)
+             * @enum {string}
+             */
+            status: "PENDING" | "COMPLETED" | "FAILED";
             /** @description Wallet cash after the deposit */
             cashBalance: components["schemas"]["Money"];
             /** Format: date-time */
@@ -787,7 +795,10 @@ export interface components {
                 "application/problem+json": components["schemas"]["ProblemDetail"];
             };
         };
-        /** @description Plaid Sandbox failed (code `PLAID_ERROR`). Nothing was saved; the user can retry. */
+        /**
+         * @description A sandbox provider failed: code `BANK_PROVIDER_ERROR` (Unit) or `BROKER_ERROR`
+         *     (Alpaca). No money moved twice; the user can retry.
+         */
         UpstreamError: {
             headers: {
                 [name: string]: unknown;
@@ -1062,29 +1073,6 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
         };
     };
-    createLinkToken: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Link token for Plaid Link (Sandbox) */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["LinkToken"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["CsrfInvalid"];
-            502: components["responses"]["UpstreamError"];
-        };
-    };
     listLinkedAccounts: {
         parameters: {
             query?: never;
@@ -1094,7 +1082,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Linked accounts (never includes Plaid tokens) */
+            /** @description Linked accounts. Never includes full account numbers or provider credentials. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -1113,13 +1101,18 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["LinkBankRequest"];
-            };
-        };
+        requestBody?: never;
         responses: {
-            /** @description Account linked */
+            /** @description Already linked. Returns the existing account; nothing new is opened. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkedAccount"];
+                };
+            };
+            /** @description Accounts opened and linked */
             201: {
                 headers: {
                     [name: string]: unknown;
@@ -1128,9 +1121,31 @@ export interface operations {
                     "application/json": components["schemas"]["LinkedAccount"];
                 };
             };
-            400: components["responses"]["ValidationError"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["CsrfInvalid"];
+            502: components["responses"]["UpstreamError"];
+        };
+    };
+    getWallet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The signed-in user's wallet */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Wallet"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
             502: components["responses"]["UpstreamError"];
         };
     };
@@ -1173,6 +1188,7 @@ export interface operations {
             403: components["responses"]["CsrfInvalid"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["IdempotencyConflict"];
+            502: components["responses"]["UpstreamError"];
         };
     };
     listAssets: {

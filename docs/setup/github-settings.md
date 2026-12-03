@@ -42,7 +42,7 @@ When Dmytro is the author, the second approver is Shahrez or Hersh.
 | ------------- | -------------------------------------------------------- |
 | `NVD_API_KEY` | weekly OWASP Dependency-Check (optional but much faster) |
 
-App secrets (`JWT_SIGNING_KEY`, `PLAID_SECRET`, ...) go in Render / Vercel, not GitHub,
+App secrets (`JWT_SIGNING_KEY`, `ALPACA_BROKER_SECRET`, ...) go in Render / Vercel, not GitHub,
 unless a workflow needs them.
 
 ## Collaborators and project board

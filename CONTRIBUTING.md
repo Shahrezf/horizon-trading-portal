@@ -16,7 +16,7 @@ with the requirement ID:
 ```
 feat(trade): reject duplicate idempotency key (FR-06)
 fix(auth): revoke session on refresh-token reuse (NFR-03)
-docs(readme): add Plaid sandbox login steps
+docs(readme): add Unit and Alpaca sandbox setup steps
 ```
 
 A `TODO` must include a name and requirement ID: `// TODO(dmytro, FR-05): ...`

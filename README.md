@@ -1,8 +1,8 @@
 # Horizon: Crypto Trading Portal with AI Advisor
 
 INFO 4290 build of the INFO 4190 Group 6 design. Horizon is a **crypto-only,
-practice-mode** trading portal: users register, link a mock bank through Plaid
-Sandbox, fund a simulated wallet, view live CoinGecko prices and place simulated
+practice-mode** trading portal: users register, open a sandbox bank account (Unit)
+linked to a sandbox brokerage account (Alpaca), fund a simulated wallet, view live CoinGecko prices and place simulated
 trades. **No real money moves, and nothing in the app is financial advice.**
 
 ## Team
@@ -55,7 +55,7 @@ http://localhost:8080/swagger-ui.html (local Docker stack only) · AI service do
 ## Version 1 scope
 
 FR-01 to FR-08 as one thin slice: register/login with HttpOnly cookie auth and
-CSRF, Plaid Sandbox link, fund wallet, live prices with cached/mock fallback,
+CSRF, Unit + Alpaca sandbox bank link, fund wallet, live prices with cached/mock fallback,
 simulated buy/sell with order review and receipt, portfolio dashboard, disclaimer
 everywhere, audit log. Version 2: watchlist, AI advisor, admin audit view, trade
 history screen. Task breakdown T1 to T22 lives on the GitHub Projects board.

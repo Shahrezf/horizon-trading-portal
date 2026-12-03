@@ -53,6 +53,13 @@ info:
     backend serves cache, then saved snapshots, then mock data, and marks it
     `stale: true`. The UI shows a stale badge and trading is refused while the
     price is stale (TC012, TC026).
+
+    ## Bank and brokerage sandboxes (FR-02, FR-03, NFR-04)
+    Two sandbox providers stand in for real money; nothing here can move real funds.
+    **Unit** holds the user's sandbox checking account. **Alpaca** (Broker API sandbox)
+    holds the brokerage account that trades run against. The backend opens both, links
+    them over ACH, and moves practice money from Unit to Alpaca when the wallet is
+    funded. Provider credentials and full account numbers never reach the browser.
 servers:
   - url: /
     description: Same origin. The Next.js rewrite forwards /api/* to Spring Boot.
@@ -61,9 +68,9 @@ tags:
   - name: auth
     description: FR-01, NFR-01 to NFR-03
   - name: bank
-    description: Plaid Sandbox mock bank link (FR-02, NFR-04)
+    description: Unit sandbox bank account linked to an Alpaca sandbox brokerage account (FR-02, NFR-04)
   - name: wallet
-    description: Practice wallet funding (FR-03)
+    description: Practice wallet funding, Unit to Alpaca over sandbox ACH (FR-03)
   - name: market
     description: Live crypto prices and charts with fallback (FR-05, NFR-05)
   - name: trades
@@ -281,32 +288,14 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
 
   # ------------------------------------------------------------------ bank
-  /api/v1/bank/link-token:
-    post:
-      tags: [bank]
-      operationId: createLinkToken
-      summary: Create a Plaid Link token to open Plaid Link in the browser
-      security:
-        - cookieAuth: []
-          csrfToken: []
-      responses:
-        "200":
-          description: Link token for Plaid Link (Sandbox)
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/LinkToken" }
-        "401": { $ref: "#/components/responses/Unauthorized" }
-        "403": { $ref: "#/components/responses/CsrfInvalid" }
-        "502": { $ref: "#/components/responses/UpstreamError" }
-
   /api/v1/bank/accounts:
     get:
       tags: [bank]
       operationId: listLinkedAccounts
-      summary: List the user's linked mock bank accounts
+      summary: The user's linked sandbox bank account (empty until linked)
       responses:
         "200":
-          description: Linked accounts (never includes Plaid tokens)
+          description: Linked accounts. Never includes full account numbers or provider credentials.
           content:
             application/json:
               schema:
@@ -316,36 +305,59 @@ paths:
     post:
       tags: [bank]
       operationId: linkBankAccount
-      summary: Exchange the Plaid public token and save the linked account (TC007, TC031)
+      summary: Open the Unit bank account and Alpaca brokerage account and link them (TC007, TC031)
       description: |
-        The backend exchanges the public token for an access token, encrypts it
-        (AES-GCM) and stores it in `linked_accounts`. The access token is never
-        returned to the browser (NFR-04). On failure nothing is saved.
+        Creates a Unit sandbox customer and checking account, gives it a starting
+        practice balance, creates an Alpaca sandbox brokerage account with crypto
+        enabled, and links the two with an ACH relationship. No request body: the
+        backend uses fixed sandbox test identity data, never the user's real details.
+        Safe to call again: if the user is already linked, the existing account is
+        returned with 200. If a provider fails, the user can retry and the backend
+        resumes from the last completed step.
       security:
         - cookieAuth: []
           csrfToken: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: "#/components/schemas/LinkBankRequest" }
       responses:
         "201":
-          description: Account linked
+          description: Accounts opened and linked
           content:
             application/json:
               schema: { $ref: "#/components/schemas/LinkedAccount" }
-        "400": { $ref: "#/components/responses/ValidationError" }
+        "200":
+          description: Already linked. Returns the existing account; nothing new is opened.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LinkedAccount" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/CsrfInvalid" }
         "502": { $ref: "#/components/responses/UpstreamError" }
 
   # ---------------------------------------------------------------- wallet
+  /api/v1/wallet:
+    get:
+      tags: [wallet]
+      operationId: getWallet
+      summary: Practice wallet cash and buying power, read from the Alpaca sandbox account
+      responses:
+        "200":
+          description: The signed-in user's wallet
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Wallet" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "502": { $ref: "#/components/responses/UpstreamError" }
+
   /api/v1/wallet/deposits:
     post:
       tags: [wallet]
       operationId: fundWallet
-      summary: Move mock funds from a linked account into the practice wallet (TC008, TC009)
+      summary: Move practice money from the Unit account into the Alpaca wallet (TC008, TC009)
+      description: |
+        Sends a sandbox ACH payment out of the user's Unit account and records a
+        matching incoming ACH transfer on the Alpaca account. Both provider calls
+        carry an idempotency key derived from `Idempotency-Key`, so a retry never
+        moves money twice.
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
       security:
@@ -372,6 +384,7 @@ paths:
         "403": { $ref: "#/components/responses/CsrfInvalid" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/IdempotencyConflict" }
+        "502": { $ref: "#/components/responses/UpstreamError" }
 
   # ---------------------------------------------------------------- market
   /api/v1/market/assets:
@@ -652,7 +665,9 @@ components:
             instance: /api/v1/trades
             code: INSUFFICIENT_FUNDS
     UpstreamError:
-      description: Plaid Sandbox failed (code `PLAID_ERROR`). Nothing was saved; the user can retry.
+      description: |
+        A sandbox provider failed: code `BANK_PROVIDER_ERROR` (Unit) or `BROKER_ERROR`
+        (Alpaca). No money moved twice; the user can retry.
       content:
         application/problem+json:
           schema: { $ref: "#/components/schemas/ProblemDetail" }
@@ -742,7 +757,8 @@ components:
             - UNKNOWN_ASSET
             - ACCOUNT_NOT_FOUND
             - RATE_LIMITED
-            - PLAID_ERROR
+            - BANK_PROVIDER_ERROR
+            - BROKER_ERROR
             - INSUFFICIENT_FUNDS
             - INSUFFICIENT_HOLDINGS
             - PRICE_STALE
@@ -828,44 +844,40 @@ components:
           description: True once a bank is linked and the wallet has been funded. Route to /dashboard when true.
 
     # ---------------------------------------------------------------- bank
-    LinkToken:
-      type: object
-      required: [linkToken, expiration]
-      properties:
-        linkToken:
-          type: string
-          description: Short-lived token for Plaid Link only. Not an access token.
-          example: link-sandbox-af1a0311-da53-4636-b754-dd15cc058176
-        expiration: { type: string, format: date-time }
-    LinkBankRequest:
-      type: object
-      required: [publicToken, accountId]
-      properties:
-        publicToken:
-          type: string
-          description: From Plaid Link's onSuccess callback
-          example: public-sandbox-b0e2c4ee-a763-4df5-bfe9-46a46bce993d
-        accountId:
-          type: string
-          description: The Plaid account the user selected in Link
-        institutionName:
-          type: string
-          maxLength: 100
-          example: First Platypus Bank
     LinkedAccount:
       type: object
-      required: [id, institutionName, accountName, mask, linkedAt]
+      required: [id, institutionName, accountName, mask, bankBalance, status, linkedAt]
       properties:
         id: { type: string, format: uuid }
-        institutionName: { type: string, example: First Platypus Bank }
-        accountName: { type: string, example: Plaid Checking }
+        institutionName: { type: string, example: Unit Sandbox Bank }
+        accountName: { type: string, example: Checking }
         mask:
           type: string
-          description: Last 4 digits from Plaid Sandbox
-          example: "0000"
+          description: Last 4 digits of the Unit sandbox account number. The full number is never returned.
+          example: "4321"
+        bankBalance:
+          allOf:
+            - $ref: "#/components/schemas/Money"
+          description: Available balance of the Unit sandbox checking account
+        status:
+          type: string
+          enum: [PENDING, ACTIVE, FAILED]
+          description: ACTIVE once both accounts are open and the ACH link is approved
         linkedAt: { type: string, format: date-time }
 
     # -------------------------------------------------------------- wallet
+    Wallet:
+      type: object
+      required: [cashBalance, buyingPower]
+      properties:
+        cashBalance:
+          allOf:
+            - $ref: "#/components/schemas/Money"
+          description: Settled practice cash in the Alpaca sandbox account
+        buyingPower:
+          allOf:
+            - $ref: "#/components/schemas/Money"
+          description: What the user can spend on a trade right now
     DepositRequest:
       type: object
       required: [linkedAccountId, amount]
@@ -877,11 +889,15 @@ components:
           description: Greater than 0.00 and at most 1000000.00 (TC009)
     Deposit:
       type: object
-      required: [id, linkedAccountId, amount, cashBalance, createdAt]
+      required: [id, linkedAccountId, amount, status, cashBalance, createdAt]
       properties:
         id: { type: string, format: uuid }
         linkedAccountId: { type: string, format: uuid }
         amount: { $ref: "#/components/schemas/Money" }
+        status:
+          type: string
+          enum: [PENDING, COMPLETED, FAILED]
+          description: COMPLETED once Alpaca reports the transfer settled (instant in the sandbox)
         cashBalance:
           allOf:
             - $ref: "#/components/schemas/Money"

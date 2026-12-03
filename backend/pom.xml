@@ -86,7 +86,7 @@
       <artifactId>spring-boot-starter-oauth2-resource-server</artifactId>
     </dependency>
 
-    <!-- Added by later tasks: Plaid Java SDK (T11), Caffeine (T9) -->
+    <!-- Added by later tasks: Unit and Alpaca clients use RestClient, no SDK (T11), Caffeine (T9) -->
 
     <!-- Test -->
     <dependency>

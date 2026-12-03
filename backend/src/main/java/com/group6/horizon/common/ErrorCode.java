@@ -20,7 +20,8 @@ public enum ErrorCode {
   UNKNOWN_ASSET,
   ACCOUNT_NOT_FOUND,
   RATE_LIMITED,
-  PLAID_ERROR,
+  BANK_PROVIDER_ERROR, // Unit sandbox failed
+  BROKER_ERROR, // Alpaca sandbox failed
   INSUFFICIENT_FUNDS,
   INSUFFICIENT_HOLDINGS,
   PRICE_STALE,

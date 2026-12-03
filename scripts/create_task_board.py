@@ -62,7 +62,7 @@ TASKS = [
      "done"),
     ("T3", "Database migrations for the v1 schema", ["Dmytro"], ["T2"], 1, "ERD (Figure 4)",
      ["database", "backend"],
-     "Flyway migrations for users, refresh_sessions, linked_accounts, portfolios, holdings, trades and "
+     "Flyway migrations for users, refresh_sessions, bank_accounts, brokerage_accounts, deposits, portfolios, holdings, trades and "
      "audit_log. **Also add price_snapshots** (needed for the CoinGecko fallback, NFR-05 / TC026). "
      "See db/README.md for conventions.",
      ["New migrations in db/migrations (V2+)", "trades.idempotency_key is unique",
@@ -106,10 +106,10 @@ TASKS = [
      ["frontend"], "Asset detail page, candlestick chart, buy/sell panel.",
      ["Price, chart and stats shown", "Stale-data badge shown when flagged", "Matches Figure 11 mockup"],
      "todo"),
-    ("T11", "Plaid Sandbox bank link and wallet funding", ["Dmytro"], ["T7"], 2,
+    ("T11", "Bank link and wallet funding (Unit + Alpaca sandbox)", ["Dmytro"], ["T7"], 2,
      "FR-02, FR-03; NFR-04; TC007 to TC009, TC031", ["backend"],
-     "Plaid Sandbox link (encrypted token, never sent to browser) and wallet funding endpoints.",
-     ["TC007 to TC009 and TC031 pass", "Access token encrypted at rest"],
+     "Unit sandbox bank account linked to an Alpaca sandbox brokerage account, and wallet funding over sandbox ACH. Provider keys never reach the browser.",
+     ["TC007 to TC009 and TC031 pass", "Provider keys and full account numbers never reach the browser"],
      "todo"),
     ("T12", "Onboarding UI: link bank, fund wallet", ["Shahrez"], ["T8", "T11"], 2, "FR-02, FR-03",
      ["frontend"], "Link bank, fund wallet and completion screens.",
