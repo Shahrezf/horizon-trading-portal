@@ -34,6 +34,8 @@ services:
       JWT_SIGNING_KEY: ${JWT_SIGNING_KEY:-}
       # Plain http on localhost; every deployed environment keeps Secure cookies on
       SECURE_COOKIES: ${SECURE_COOKIES:-false}
+      # Swagger UI at http://localhost:8080/swagger-ui.html. Never enabled when deployed
+      API_DOCS_ENABLED: ${API_DOCS_ENABLED:-true}
       AI_SERVICE_URL: http://ai-service:8000
       # COINGECKO_BASE_URL in .env (https://api.coingecko.com/api/v3) uses live prices with
       # COINGECKO_API_KEY. Leave it blank to use the WireMock stubs and save the monthly quota.

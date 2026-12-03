@@ -50,7 +50,7 @@ The home page should show **Backend: UP**. That proves the browser → Next.js
 rewrite → Spring Boot path works.
 
 Useful URLs: backend health http://localhost:8080/api/v1/health · Swagger
-http://localhost:8080/swagger-ui.html · AI service docs http://localhost:8000/docs
+http://localhost:8080/swagger-ui.html (local Docker stack only) · AI service docs http://localhost:8000/docs
 
 ## Version 1 scope
 
