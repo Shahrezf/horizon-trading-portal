@@ -19,7 +19,7 @@
 
   <properties>
     <java.version>21</java.version>
-    <springdoc.version>2.10.0</springdoc.version>
+    <springdoc.version>2.10.1</springdoc.version>
     <spotless.version>2.46.1</spotless.version>
     <google-java-format.version>1.22.0</google-java-format.version>
     <dependency-check.version>12.2.2</dependency-check.version>
