@@ -1,6 +1,6 @@
 # backend (Spring Boot 3, Java 21)
 
-The single gateway: the browser never talks to the database, CoinGecko, Plaid or
+The single gateway: the browser never talks to the database, CoinGecko, Unit, Alpaca or
 the AI service directly.
 
 ## Run

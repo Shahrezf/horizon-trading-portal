@@ -85,7 +85,7 @@ scripts/         setup-branch-protection.sh
 
 **Database (`db/`)**
 - `V1__baseline.sql`: enables `pgcrypto` only
-- `db/README.md`: conventions and the planned T3 tables: `users`, `refresh_sessions`, `linked_accounts`, `portfolios`, `holdings`, `trades` (unique `idempotency_key`), `audit_log`, `price_snapshots`. v2 adds `watchlist_items`, `ai_advisor_logs`
+- `db/README.md`: conventions and the planned T3 tables: `users`, `refresh_sessions`, `bank_accounts`, `brokerage_accounts`, `deposits`, `holdings`, `trades` (unique `idempotency_key`), `audit_log`, `price_snapshots`. v2 adds `watchlist_items`, `ai_advisor_logs`
 
 **Docs (`docs/`)**
 - `openapi.yaml`: health and CSRF endpoints so far (T4 adds the rest)
@@ -191,7 +191,7 @@ Useful for the midterm report's "Technical challenges and solutions" section.
 3. Create the GitHub Projects board: one issue per task T1 to T22 (Task issue template)
 4. Start T3 (Dmytro) and T4 (Dev) in parallel; Shahrez continues T5 against the OpenAPI contract
 5. T6 deployment, then run the cookie-through-proxy risk test from the Tech Stack plan
-6. Sign up for a CoinGecko Demo API key and Plaid Sandbox keys (needed for T9, T11)
+6. Sign up for a CoinGecko Demo API key (T9) and Unit + Alpaca Broker sandbox keys (T11)
 7. Optional: free NVD API key → `NVD_API_KEY` repo secret → re-enable weekly OWASP scan
 8. Midterm Project Report due Oct 28: sections 2, 3, 5, 6 and 7 can draw directly on this document
 

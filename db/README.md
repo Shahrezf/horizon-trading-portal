@@ -21,9 +21,10 @@ Columns marked **(contract)** are required by `docs/openapi.yaml`.
 | ------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
 | `users`            | email unique, BCrypt hash, `display_name` **(contract)**, role (`TRADER`/`ADMIN`)                                             |
 | `refresh_sessions` | token **hash**, `replaced_by`, `revoked_at`, expiry (NFR-03)                                                                  |
-| `linked_accounts`  | Plaid item and account id, **encrypted** access token (NFR-04), `institution_name`, `account_name`, `mask` **(contract)**     |
+| `bank_accounts`    | one per user: Unit customer and account id, routing number, account `mask` (last 4 only) **(contract)**, status              |
+| `brokerage_accounts` | one per user: Alpaca account id, ACH relationship id, status, `crypto_status`                                               |
 | `portfolios`       | one per user, `cash_balance`                                                                                                  |
-| `deposits`         | wallet funding history: `linked_account_id`, `amount`, `idempotency_key` **unique** **(contract)**                            |
+| `deposits`         | wallet funding: `bank_account_id`, `amount`, `idempotency_key` **unique**, Unit payment and Alpaca transfer ids, status **(contract)**                            |
 | `holdings`         | `portfolio_id` + `asset_symbol` unique, `quantity`, `average_cost` **(contract)**                                             |
 | `trades`           | side, quantity, price, total, `idempotency_key` **unique**, request hash to detect key reuse (FR-06, TC025)                   |
 | `audit_log`        | trades and security events (NFR-09)                                                                                           |
