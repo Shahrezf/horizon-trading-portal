@@ -14,6 +14,14 @@ spring:
   mvc:
     problemdetails:
       enabled: true # RFC 7807 errors (docs/openapi.yaml ProblemDetail)
+  # Only used when app.mail.provider=smtp: local Mailpit (docker compose, UI on :8025)
+  mail:
+    host: ${MAIL_HOST:localhost}
+    port: ${MAIL_PORT:1025}
+    properties:
+      mail.smtp.connectiontimeout: 5000
+      mail.smtp.timeout: 5000
+      mail.smtp.writetimeout: 5000
 
 server:
   port: ${PORT:8080} # Render injects PORT
@@ -49,6 +57,21 @@ app:
     signing-key: ${JWT_SIGNING_KEY:}
     access-ttl: 15m
     refresh-ttl: 7d
+    email-verification:
+      # The emailed link: {link-base-url}/verify-email?token=...
+      link-base-url: ${FRONTEND_ORIGIN:http://localhost:3000}
+      token-ttl: 24h
+      resend-cooldown: 60s
+      max-sends-per-day: 5
+  mail:
+    # smtp (local Mailpit) or resend (deployed; Render's free tier blocks SMTP ports)
+    provider: ${MAIL_PROVIDER:smtp}
+    from: ${MAIL_FROM:Horizon <no-reply@horizon.shahrez.com>}
+    reply-to: ${MAIL_REPLY_TO:horizontrading.help@gmail.com}
+    resend:
+      base-url: https://api.resend.com
+      # Sending-only key restricted to the domain. Never commit it.
+      api-key: ${RESEND_API_KEY:}
   frontend-origin: ${FRONTEND_ORIGIN:http://localhost:3000}
   coingecko:
     base-url: ${COINGECKO_BASE_URL:https://api.coingecko.com/api/v3}

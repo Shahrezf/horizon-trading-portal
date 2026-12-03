@@ -27,10 +27,13 @@ const NO_REFRESH_PATHS = new Set([
   "/auth/register",
   "/auth/refresh",
   "/auth/logout",
+  "/auth/verify-email",
 ]);
 
 // Pages that work signed out; a failed session check there must not redirect.
+// /verify-email (the emailed link) is public, but /verify-email/sent needs a session.
 const PUBLIC_PAGES = ["/login", "/register"];
+const PUBLIC_EXACT_PAGES = ["/verify-email"];
 
 export class ApiError extends Error {
   constructor(
@@ -91,6 +94,7 @@ function redirectToLogin() {
   if (typeof window === "undefined") return;
   const { pathname, search } = window.location;
   if (PUBLIC_PAGES.some((page) => pathname.startsWith(page))) return;
+  if (PUBLIC_EXACT_PAGES.includes(pathname)) return;
   const next = encodeURIComponent(pathname + search);
   window.location.replace(`/login?next=${next}`);
 }

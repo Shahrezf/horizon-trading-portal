@@ -35,6 +35,10 @@ public class User {
   @Column(nullable = false, length = 16)
   private Role role = Role.TRADER;
 
+  /** Null until the user opens the link in the verification email (FR-01). */
+  @Column(name = "email_verified_at")
+  private Instant emailVerifiedAt;
+
   @CreationTimestamp
   @Column(name = "created_at", nullable = false, updatable = false)
   private Instant createdAt;
@@ -69,6 +73,20 @@ public class User {
 
   public Role getRole() {
     return role;
+  }
+
+  public Instant getEmailVerifiedAt() {
+    return emailVerifiedAt;
+  }
+
+  public boolean isEmailVerified() {
+    return emailVerifiedAt != null;
+  }
+
+  public void markEmailVerified(Instant at) {
+    if (emailVerifiedAt == null) {
+      emailVerifiedAt = at;
+    }
   }
 
   public Instant getCreatedAt() {

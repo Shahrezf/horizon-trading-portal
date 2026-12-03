@@ -40,6 +40,10 @@ services:
       # COINGECKO_BASE_URL in .env (https://api.coingecko.com/api/v3) uses live prices with
       # COINGECKO_API_KEY. Leave it blank to use the WireMock stubs and save the monthly quota.
       COINGECKO_BASE_URL: ${COINGECKO_BASE_URL:-http://wiremock:8080/coingecko/api/v3}
+      # Emails go to Mailpit (http://localhost:8025) unless .env sets MAIL_PROVIDER=resend
+      MAIL_PROVIDER: ${MAIL_PROVIDER:-smtp}
+      MAIL_HOST: mailpit
+      MAIL_PORT: 1025
     ports:
       - "8080:8080"
     depends_on:
@@ -54,6 +58,13 @@ services:
         required: false
     ports:
       - "8000:8000"
+
+  # Catches every email the backend sends locally. Inbox UI: http://localhost:8025
+  mailpit:
+    image: axllent/mailpit:v1.34.1
+    ports:
+      - "8025:8025"
+      - "1025:1025"
 
   wiremock:
     image: wiremock/wiremock:3.9.1

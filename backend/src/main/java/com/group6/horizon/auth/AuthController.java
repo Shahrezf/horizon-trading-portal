@@ -4,6 +4,7 @@ import com.group6.horizon.auth.AuthService.Session;
 import com.group6.horizon.auth.dto.CurrentUserResponse;
 import com.group6.horizon.auth.dto.LoginRequest;
 import com.group6.horizon.auth.dto.RegisterRequest;
+import com.group6.horizon.auth.dto.VerifyEmailRequest;
 import com.group6.horizon.common.ApiException;
 import com.group6.horizon.common.ClientInfo;
 import jakarta.servlet.http.HttpServletRequest;
@@ -28,10 +29,13 @@ public class AuthController {
 
   private final AuthService auth;
   private final CookieService cookies;
+  private final EmailVerificationService verification;
 
-  public AuthController(AuthService auth, CookieService cookies) {
+  public AuthController(
+      AuthService auth, CookieService cookies, EmailVerificationService verification) {
     this.auth = auth;
     this.cookies = cookies;
+    this.verification = verification;
   }
 
   @PostMapping("/register")
@@ -76,6 +80,21 @@ public class AuthController {
       HttpServletResponse response) {
     auth.logout(refreshToken, ClientInfo.from(request));
     cookies.clear(response);
+    return ResponseEntity.noContent().build();
+  }
+
+  /** Public: the emailed token is the credential, so the link works in any browser. */
+  @PostMapping("/verify-email")
+  public ResponseEntity<Void> verifyEmail(
+      @Valid @RequestBody VerifyEmailRequest body, HttpServletRequest request) {
+    verification.verify(body.token(), ClientInfo.from(request));
+    return ResponseEntity.noContent().build();
+  }
+
+  /** Sends a fresh link to the signed-in user. Identity comes only from the access token. */
+  @PostMapping("/verify-email/resend")
+  public ResponseEntity<Void> resendVerificationEmail(@AuthenticationPrincipal Jwt jwt) {
+    verification.resend(UUID.fromString(jwt.getSubject()));
     return ResponseEntity.noContent().build();
   }
 

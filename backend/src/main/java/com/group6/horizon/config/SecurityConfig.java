@@ -37,7 +37,13 @@ public class SecurityConfig {
   };
 
   private static final String[] PUBLIC_POST = {
-    "/api/v1/auth/register", "/api/v1/auth/login", "/api/v1/auth/refresh", "/api/v1/auth/logout"
+    "/api/v1/auth/register",
+    "/api/v1/auth/login",
+    "/api/v1/auth/refresh",
+    "/api/v1/auth/logout",
+    // The emailed link may be opened in another browser, so the token alone authenticates it.
+    // Resending (/auth/verify-email/resend) needs a session and is not listed here.
+    "/api/v1/auth/verify-email"
   };
 
   /** Public only while springdoc serves them (local dev). Otherwise denied like any other path. */

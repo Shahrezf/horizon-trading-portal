@@ -6,7 +6,12 @@ import java.util.UUID;
 
 /** docs/openapi.yaml CurrentUser. */
 public record CurrentUserResponse(
-    UUID id, String email, String displayName, Role role, OnboardingStatus onboarding) {
+    UUID id,
+    String email,
+    String displayName,
+    Role role,
+    boolean emailVerified,
+    OnboardingStatus onboarding) {
 
   public static CurrentUserResponse from(User user) {
     return new CurrentUserResponse(
@@ -14,6 +19,7 @@ public record CurrentUserResponse(
         user.getEmail(),
         user.getDisplayName(),
         user.getRole(),
+        user.isEmailVerified(),
         OnboardingStatus.NOT_STARTED);
   }
 }

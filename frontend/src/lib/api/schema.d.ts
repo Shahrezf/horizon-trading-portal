@@ -52,8 +52,10 @@ export interface paths {
         put?: never;
         /**
          * Create an account and sign in
-         * @description Creates the user, an empty portfolio (cash 0.00) and a session. The user
-         *     lands in onboarding next (link bank, fund wallet).
+         * @description Creates the user, an empty portfolio (cash 0.00) and a session, and emails a
+         *     verification link (FR-01). The user is signed in but `emailVerified` is false;
+         *     the frontend shows "check your email" until the link is opened. A failed email
+         *     send does not fail registration (use the resend endpoint).
          */
         post: operations["register"];
         delete?: never;
@@ -115,6 +117,51 @@ export interface paths {
          * @description Safe to call when already signed out. Always clears the cookies.
          */
         post: operations["logout"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/verify-email": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm the email address with the token from the emailed link (FR-01)
+         * @description Public: the token is the credential, so the link works in any browser,
+         *     signed in or not. It does not sign the user in. Tokens are 32 random bytes,
+         *     stored only as a SHA-256 hash, single use, valid for 24 hours, and replaced
+         *     by any newer email. Opening a link again after the account is verified
+         *     returns 204. Failures are audited (NFR-09).
+         */
+        post: operations["verifyEmail"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/verify-email/resend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Email the signed-in user a new verification link (FR-01)
+         * @description The user comes from the session. Earlier links stop working. Limited to one
+         *     email per 60 seconds and 5 per day per user (429 with Retry-After).
+         */
+        post: operations["resendVerificationEmail"];
         delete?: never;
         options?: never;
         head?: never;
@@ -410,7 +457,7 @@ export interface components {
              * @description Stable machine-readable code. The UI switches on this, not on `detail`.
              * @enum {string}
              */
-            code: "VALIDATION_FAILED" | "UNAUTHENTICATED" | "SESSION_REVOKED" | "INVALID_CREDENTIALS" | "EMAIL_TAKEN" | "CSRF_INVALID" | "FORBIDDEN" | "NOT_FOUND" | "UNKNOWN_ASSET" | "ACCOUNT_NOT_FOUND" | "RATE_LIMITED" | "PLAID_ERROR" | "INSUFFICIENT_FUNDS" | "INSUFFICIENT_HOLDINGS" | "PRICE_STALE" | "IDEMPOTENCY_KEY_REUSED" | "INTERNAL_ERROR";
+            code: "VALIDATION_FAILED" | "UNAUTHENTICATED" | "SESSION_REVOKED" | "INVALID_CREDENTIALS" | "EMAIL_TAKEN" | "EMAIL_ALREADY_VERIFIED" | "VERIFICATION_TOKEN_INVALID" | "VERIFICATION_TOKEN_EXPIRED" | "CSRF_INVALID" | "FORBIDDEN" | "NOT_FOUND" | "UNKNOWN_ASSET" | "ACCOUNT_NOT_FOUND" | "RATE_LIMITED" | "PLAID_ERROR" | "INSUFFICIENT_FUNDS" | "INSUFFICIENT_HOLDINGS" | "PRICE_STALE" | "IDEMPOTENCY_KEY_REUSED" | "INTERNAL_ERROR";
             /** @description Field name to message, only for VALIDATION_FAILED */
             fieldErrors?: {
                 [key: string]: string;
@@ -438,6 +485,10 @@ export interface components {
             password: string;
             displayName: string;
         };
+        VerifyEmailRequest: {
+            /** @description The `token` query parameter of the emailed /verify-email link */
+            token: string;
+        };
         LoginRequest: {
             /** Format: email */
             email: string;
@@ -451,6 +502,8 @@ export interface components {
             displayName: string;
             /** @enum {string} */
             role: "TRADER" | "ADMIN";
+            /** @description False until the emailed link is opened. Route to /verify-email/sent while false. */
+            emailVerified: boolean;
             onboarding: components["schemas"]["OnboardingStatus"];
         };
         OnboardingStatus: {
@@ -921,6 +974,71 @@ export interface operations {
                 content?: never;
             };
             403: components["responses"]["CsrfInvalid"];
+        };
+    };
+    verifyEmail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VerifyEmailRequest"];
+            };
+        };
+        responses: {
+            /** @description Email verified (or already verified) */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /**
+             * @description `VERIFICATION_TOKEN_INVALID` (unknown, already used or replaced by a newer
+             *     email), `VERIFICATION_TOKEN_EXPIRED`, or `VALIDATION_FAILED` (blank token).
+             */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            403: components["responses"]["CsrfInvalid"];
+        };
+    };
+    resendVerificationEmail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A new email was sent */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["CsrfInvalid"];
+            /** @description Email already verified (code `EMAIL_ALREADY_VERIFIED`) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            429: components["responses"]["RateLimited"];
         };
     };
     getCurrentUser: {
