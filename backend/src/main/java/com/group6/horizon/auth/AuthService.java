@@ -32,6 +32,7 @@ public class AuthService {
   private final TokenService tokens;
   private final AuditLogService audit;
   private final PasswordEncoder passwordEncoder;
+  private final EmailVerificationService verification;
 
   /** Compared against when the email is unknown, so a miss costs the same BCrypt time as a hit. */
   private final String dummyHash;
@@ -40,11 +41,13 @@ public class AuthService {
       UserRepository users,
       TokenService tokens,
       AuditLogService audit,
-      PasswordEncoder passwordEncoder) {
+      PasswordEncoder passwordEncoder,
+      EmailVerificationService verification) {
     this.users = users;
     this.tokens = tokens;
     this.audit = audit;
     this.passwordEncoder = passwordEncoder;
+    this.verification = verification;
     this.dummyHash = passwordEncoder.encode(UUID.randomUUID().toString());
   }
 
@@ -61,6 +64,8 @@ public class AuthService {
     } catch (DataIntegrityViolationException e) {
       throw emailTaken(); // lost a race with a concurrent registration
     }
+    // Signed in straight away but unverified; the email goes out after commit
+    verification.sendFirst(user);
     // TODO(shahrez, FR-04): create the empty portfolio once V3 adds portfolios
     return startSession(user, client);
   }

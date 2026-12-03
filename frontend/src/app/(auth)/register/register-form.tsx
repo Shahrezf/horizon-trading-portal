@@ -48,7 +48,8 @@ export function RegisterForm({ next }: { next: string }) {
         password: String(form.get("password") ?? ""),
       });
       toast.success(`Welcome to Horizon, ${user.displayName}.`);
-      router.replace(next);
+      // Signed in, but the app stays locked until the emailed link is opened
+      router.replace(user.emailVerified ? next : "/verify-email/sent");
     } catch (e) {
       setErrors(formErrorsFrom(e));
       setPending(false);

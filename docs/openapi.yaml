@@ -115,8 +115,10 @@ paths:
       operationId: register
       summary: Create an account and sign in
       description: |
-        Creates the user, an empty portfolio (cash 0.00) and a session. The user
-        lands in onboarding next (link bank, fund wallet).
+        Creates the user, an empty portfolio (cash 0.00) and a session, and emails a
+        verification link (FR-01). The user is signed in but `emailVerified` is false;
+        the frontend shows "check your email" until the link is opened. A failed email
+        send does not fail registration (use the resend endpoint).
       security:
         - csrfToken: []
       requestBody:
@@ -211,6 +213,58 @@ paths:
         "204":
           description: Signed out, cookies cleared
         "403": { $ref: "#/components/responses/CsrfInvalid" }
+
+  /api/v1/auth/verify-email:
+    post:
+      tags: [auth]
+      operationId: verifyEmail
+      summary: Confirm the email address with the token from the emailed link (FR-01)
+      description: |
+        Public: the token is the credential, so the link works in any browser,
+        signed in or not. It does not sign the user in. Tokens are 32 random bytes,
+        stored only as a SHA-256 hash, single use, valid for 24 hours, and replaced
+        by any newer email. Opening a link again after the account is verified
+        returns 204. Failures are audited (NFR-09).
+      security:
+        - csrfToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/VerifyEmailRequest" }
+      responses:
+        "204":
+          description: Email verified (or already verified)
+        "400":
+          description: |
+            `VERIFICATION_TOKEN_INVALID` (unknown, already used or replaced by a newer
+            email), `VERIFICATION_TOKEN_EXPIRED`, or `VALIDATION_FAILED` (blank token).
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/ProblemDetail" }
+        "403": { $ref: "#/components/responses/CsrfInvalid" }
+
+  /api/v1/auth/verify-email/resend:
+    post:
+      tags: [auth]
+      operationId: resendVerificationEmail
+      summary: Email the signed-in user a new verification link (FR-01)
+      description: |
+        The user comes from the session. Earlier links stop working. Limited to one
+        email per 60 seconds and 5 per day per user (429 with Retry-After).
+      security:
+        - csrfToken: []
+      responses:
+        "204":
+          description: A new email was sent
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/CsrfInvalid" }
+        "409":
+          description: Email already verified (code `EMAIL_ALREADY_VERIFIED`)
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/ProblemDetail" }
+        "429": { $ref: "#/components/responses/RateLimited" }
 
   /api/v1/auth/me:
     get:
@@ -679,6 +733,9 @@ components:
             - SESSION_REVOKED
             - INVALID_CREDENTIALS
             - EMAIL_TAKEN
+            - EMAIL_ALREADY_VERIFIED
+            - VERIFICATION_TOKEN_INVALID
+            - VERIFICATION_TOKEN_EXPIRED
             - CSRF_INVALID
             - FORBIDDEN
             - NOT_FOUND
@@ -732,6 +789,14 @@ components:
           type: string
           minLength: 1
           maxLength: 50
+    VerifyEmailRequest:
+      type: object
+      required: [token]
+      properties:
+        token:
+          type: string
+          maxLength: 128
+          description: The `token` query parameter of the emailed /verify-email link
     LoginRequest:
       type: object
       required: [email, password]
@@ -740,7 +805,7 @@ components:
         password: { type: string, minLength: 1, maxLength: 128 }
     CurrentUser:
       type: object
-      required: [id, email, displayName, role, onboarding]
+      required: [id, email, displayName, role, emailVerified, onboarding]
       properties:
         id: { type: string, format: uuid }
         email: { type: string, format: email }
@@ -748,6 +813,9 @@ components:
         role:
           type: string
           enum: [TRADER, ADMIN]
+        emailVerified:
+          type: boolean
+          description: False until the emailed link is opened. Route to /verify-email/sent while false.
         onboarding: { $ref: "#/components/schemas/OnboardingStatus" }
     OnboardingStatus:
       type: object

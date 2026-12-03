@@ -32,6 +32,12 @@ services:
         sync: false
       - key: FRONTEND_ORIGIN
         value: https://horizon.shahrez.com
+      # Verification emails (FR-01) go through the Resend HTTPS API: the free plan blocks
+      # outbound SMTP. Sending-only key for horizon.shahrez.com, from resend.com/api-keys.
+      - key: MAIL_PROVIDER
+        value: resend
+      - key: RESEND_API_KEY
+        sync: false
       # Public URL of horizon-ai (free services have no private network). Unused until v2.
       - key: AI_SERVICE_URL
         sync: false

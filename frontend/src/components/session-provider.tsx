@@ -7,6 +7,7 @@ import {
   useEffect,
   useState,
 } from "react";
+import { useRouter } from "next/navigation";
 import { Loader2Icon } from "lucide-react";
 import { toast } from "sonner";
 import { api, ApiError, type CurrentUser } from "@/lib/api/client";
@@ -99,11 +100,21 @@ export function useCurrentUser(): CurrentUser {
   return session.user;
 }
 
-/** Renders children only for a signed-in user (TC003). */
+/**
+ * Renders children only for a signed-in user (TC003) whose email is verified
+ * (FR-01). Unverified users are sent to "check your email".
+ */
 export function SessionGate({ children }: { children: React.ReactNode }) {
   const session = useSession();
+  const router = useRouter();
+  const unverified =
+    session.status === "authenticated" && !session.user.emailVerified;
 
-  if (session.status === "authenticated") return children;
+  useEffect(() => {
+    if (unverified) router.replace("/verify-email/sent");
+  }, [unverified, router]);
+
+  if (session.status === "authenticated" && !unverified) return children;
 
   if (session.status === "error") {
     return (
@@ -119,7 +130,7 @@ export function SessionGate({ children }: { children: React.ReactNode }) {
     );
   }
 
-  // Loading, or unauthenticated while the redirect to /login happens
+  // Loading, or redirecting to /login or /verify-email/sent
   return (
     <div
       className="flex min-h-screen items-center justify-center"

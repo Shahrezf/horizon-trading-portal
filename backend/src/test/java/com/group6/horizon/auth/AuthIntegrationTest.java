@@ -13,6 +13,7 @@ import com.group6.horizon.TestAuthKey;
 import com.group6.horizon.TestcontainersConfiguration;
 import com.group6.horizon.audit.AuditEvent;
 import com.group6.horizon.audit.AuditLogRepository;
+import com.group6.horizon.mail.RecordingEmailSender;
 import jakarta.servlet.http.Cookie;
 import java.time.Instant;
 import java.util.List;
@@ -38,7 +39,7 @@ import org.springframework.test.web.servlet.MvcResult;
 /** The auth loop end to end against Postgres: FR-01, NFR-01 to NFR-03, TC001 to TC006. */
 @SpringBootTest
 @AutoConfigureMockMvc
-@Import(TestcontainersConfiguration.class)
+@Import({TestcontainersConfiguration.class, RecordingEmailSender.Config.class})
 class AuthIntegrationTest {
 
   private static final String PASSWORD = "correct-horse-battery";
@@ -86,6 +87,7 @@ class AuthIntegrationTest {
         .andExpect(jsonPath("$.email").value("ada@example.com"))
         .andExpect(jsonPath("$.displayName").value("Ada"))
         .andExpect(jsonPath("$.role").value("TRADER"))
+        .andExpect(jsonPath("$.emailVerified").value(false))
         .andExpect(jsonPath("$.onboarding.complete").value(false));
   }
 
