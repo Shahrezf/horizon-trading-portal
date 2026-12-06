@@ -1,6 +1,8 @@
 package com.group6.horizon.audit;
 
-/** {@code audit_log.event_type} values. Auth slice of T16; trade events arrive with T13. */
+/**
+ * {@code audit_log.event_type} values. Auth slice of T16, banking (T11); trades arrive with T13.
+ */
 public enum AuditEvent {
   LOGIN_FAILED,
   CSRF_REJECTED,
@@ -8,5 +10,8 @@ public enum AuditEvent {
   LOGOUT,
   EMAIL_VERIFICATION_SENT,
   EMAIL_VERIFIED,
-  EMAIL_VERIFICATION_FAILED
+  EMAIL_VERIFICATION_FAILED,
+  BANK_LINKED,
+  DEPOSIT_COMPLETED,
+  DEPOSIT_FAILED
 }

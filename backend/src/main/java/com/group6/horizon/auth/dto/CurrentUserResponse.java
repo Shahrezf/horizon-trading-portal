@@ -13,13 +13,13 @@ public record CurrentUserResponse(
     boolean emailVerified,
     OnboardingStatus onboarding) {
 
-  public static CurrentUserResponse from(User user) {
+  public static CurrentUserResponse from(User user, OnboardingStatus onboarding) {
     return new CurrentUserResponse(
         user.getId(),
         user.getEmail(),
         user.getDisplayName(),
         user.getRole(),
         user.isEmailVerified(),
-        OnboardingStatus.NOT_STARTED);
+        onboarding);
   }
 }

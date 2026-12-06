@@ -85,6 +85,23 @@ app:
     stale-after: 10m
     retry-after-failure: 30s
     timeout: 5s
+  # Sandbox banking (T11). Both base URLs are checked at startup: anything but the sandbox host
+  # (or a local stub) stops the app, so a live key can never move real money (NFR-08).
+  alpaca:
+    base-url: ${ALPACA_BROKER_BASE_URL:https://broker-api.sandbox.alpaca.markets}
+    key: ${ALPACA_BROKER_KEY:}
+    secret: ${ALPACA_BROKER_SECRET:}
+    timeout: 15s
+    # The sandbox approves accounts, ACH links and deposits within seconds
+    poll-attempts: 5
+    poll-interval: 1s
+  unit:
+    base-url: ${UNIT_BASE_URL:https://api.s.unit.sh}
+    # Org API token, scopes applications-write customers accounts accounts-write payments-write
+    api-token: ${UNIT_API_TOKEN:}
+    timeout: 60s
+    # Practice money paid into each new Unit account (sandbox simulation)
+    starting-balance: "10000.00" # quoted: YAML would read a bare number as a float
   ai-service:
     url: ${AI_SERVICE_URL:http://localhost:8000}
     timeout-seconds: ${AI_TIMEOUT_SECONDS:5}
