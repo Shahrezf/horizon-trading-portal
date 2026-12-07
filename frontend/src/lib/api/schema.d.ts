@@ -518,7 +518,14 @@ export interface components {
         };
         OnboardingStatus: {
             bankLinked: boolean;
+            /**
+             * @description True once a deposit is PENDING or COMPLETED. A deposit still clearing counts, because
+             *     Alpaca's sandbox can take hours or business days to settle ACH. A deposit that fails
+             *     stops counting, so the user is sent back to fund again.
+             */
             walletFunded: boolean;
+            /** @description True while a deposit is still clearing. The dashboard shows "on its way" until it settles. */
+            depositPending: boolean;
             /** @description True once a bank is linked and the wallet has been funded. Route to /dashboard when true. */
             complete: boolean;
         };
@@ -569,7 +576,7 @@ export interface components {
              * @description COMPLETED once Alpaca reports the transfer settled. In the sandbox the money
              *     leaves the Unit account at once, but Alpaca clears ACH in batches, so a deposit
              *     usually stays PENDING for several minutes. The backend keeps checking in the
-             *     background; poll /wallet or /auth/me (onboarding.walletFunded) until it is done.
+             *     background; poll /wallet or /auth/me (onboarding.depositPending) until it is done.
              * @enum {string}
              */
             status: "PENDING" | "COMPLETED" | "FAILED";
