@@ -45,7 +45,7 @@ public class AuthController {
       HttpServletResponse response) {
     Session session = auth.register(body, ClientInfo.from(request));
     cookies.setSession(response, session.accessToken(), session.refreshToken());
-    return ResponseEntity.status(HttpStatus.CREATED).body(CurrentUserResponse.from(session.user()));
+    return ResponseEntity.status(HttpStatus.CREATED).body(auth.viewNew(session.user()));
   }
 
   @PostMapping("/login")
@@ -55,7 +55,7 @@ public class AuthController {
       HttpServletResponse response) {
     Session session = auth.login(body, ClientInfo.from(request));
     cookies.setSession(response, session.accessToken(), session.refreshToken());
-    return CurrentUserResponse.from(session.user());
+    return auth.view(session.user());
   }
 
   @PostMapping("/refresh")

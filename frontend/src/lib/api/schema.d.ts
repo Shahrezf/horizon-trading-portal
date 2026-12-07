@@ -537,7 +537,10 @@ export interface components {
             /** @description Available balance of the Unit sandbox checking account */
             bankBalance: components["schemas"]["Money"];
             /**
-             * @description ACTIVE once both accounts are open and the ACH link is approved
+             * @description ACTIVE once both accounts are open and the ACH link is approved. Alpaca's sandbox
+             *     takes about 2 minutes to approve the ACH link, so a new link is usually PENDING
+             *     first. The backend keeps checking in the background; poll this endpoint or
+             *     /auth/me (onboarding.bankLinked) until it is ACTIVE.
              * @enum {string}
              */
             status: "PENDING" | "ACTIVE" | "FAILED";
@@ -563,7 +566,10 @@ export interface components {
             linkedAccountId: string;
             amount: components["schemas"]["Money"];
             /**
-             * @description COMPLETED once Alpaca reports the transfer settled (instant in the sandbox)
+             * @description COMPLETED once Alpaca reports the transfer settled. In the sandbox the money
+             *     leaves the Unit account at once, but Alpaca clears ACH in batches, so a deposit
+             *     usually stays PENDING for several minutes. The backend keeps checking in the
+             *     background; poll /wallet or /auth/me (onboarding.walletFunded) until it is done.
              * @enum {string}
              */
             status: "PENDING" | "COMPLETED" | "FAILED";

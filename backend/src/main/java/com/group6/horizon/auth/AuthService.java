@@ -7,10 +7,12 @@ import com.group6.horizon.auth.TokenService.Reused;
 import com.group6.horizon.auth.TokenService.Rotated;
 import com.group6.horizon.auth.dto.CurrentUserResponse;
 import com.group6.horizon.auth.dto.LoginRequest;
+import com.group6.horizon.auth.dto.OnboardingStatus;
 import com.group6.horizon.auth.dto.RegisterRequest;
 import com.group6.horizon.common.ApiException;
 import com.group6.horizon.common.ClientInfo;
 import com.group6.horizon.common.ErrorCode;
+import com.group6.horizon.wallet.OnboardingService;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
@@ -33,6 +35,7 @@ public class AuthService {
   private final AuditLogService audit;
   private final PasswordEncoder passwordEncoder;
   private final EmailVerificationService verification;
+  private final OnboardingService onboarding;
 
   /** Compared against when the email is unknown, so a miss costs the same BCrypt time as a hit. */
   private final String dummyHash;
@@ -42,12 +45,14 @@ public class AuthService {
       TokenService tokens,
       AuditLogService audit,
       PasswordEncoder passwordEncoder,
-      EmailVerificationService verification) {
+      EmailVerificationService verification,
+      OnboardingService onboarding) {
     this.users = users;
     this.tokens = tokens;
     this.audit = audit;
     this.passwordEncoder = passwordEncoder;
     this.verification = verification;
+    this.onboarding = onboarding;
     this.dummyHash = passwordEncoder.encode(UUID.randomUUID().toString());
   }
 
@@ -116,10 +121,17 @@ public class AuthService {
 
   @Transactional(readOnly = true)
   public CurrentUserResponse currentUser(UUID userId) {
-    return users
-        .findById(userId)
-        .map(CurrentUserResponse::from)
-        .orElseThrow(AuthService::unauthenticated);
+    return users.findById(userId).map(this::view).orElseThrow(AuthService::unauthenticated);
+  }
+
+  /** The signed-in user as the API shows them, with where they are in onboarding (T11). */
+  public CurrentUserResponse view(User user) {
+    return CurrentUserResponse.from(user, onboarding.status(user.getId()));
+  }
+
+  /** A user who has just registered: nothing linked or funded yet. */
+  public CurrentUserResponse viewNew(User user) {
+    return CurrentUserResponse.from(user, OnboardingStatus.NOT_STARTED);
   }
 
   private Session startSession(User user, ClientInfo client) {
