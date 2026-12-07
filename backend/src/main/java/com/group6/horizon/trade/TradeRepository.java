@@ -1,5 +1,6 @@
 package com.group6.horizon.trade;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
@@ -11,6 +12,8 @@ import org.springframework.data.repository.query.Param;
 public interface TradeRepository extends JpaRepository<Trade, UUID> {
 
   Optional<Trade> findByUserIdAndIdempotencyKey(UUID userId, UUID idempotencyKey);
+
+  List<Trade> findByUserIdOrderByExecutedAtAscIdAsc(UUID userId);
 
   Optional<Trade> findByIdAndUserId(UUID id, UUID userId);
 

@@ -1,17 +1,9 @@
 import type { Metadata } from "next";
-import { PagePlaceholder } from "@/components/page-placeholder";
+import { PortfolioView } from "./portfolio-view";
 
 export const metadata: Metadata = { title: "Portfolio · Horizon" };
 
+/** The user's practice holdings, cash, value history and recent trades (FR-04, FR-08). */
 export default function PortfolioPage() {
-  return (
-    <PagePlaceholder
-      title="Portfolio"
-      description="Your practice holdings, cash and trade history."
-      comingSoon={[
-        "Holdings and cash from the portfolio API (FR-04)",
-        "Trade history and receipts (FR-08)",
-      ]}
-    />
-  );
+  return <PortfolioView />;
 }

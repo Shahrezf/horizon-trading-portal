@@ -578,13 +578,34 @@ paths:
       tags: [portfolio]
       operationId: getPortfolio
       summary: Portfolio dashboard data (FR-04, TC010, TC023)
-      description: Cash, holdings valued at current prices, and total value. The watchlist card stays empty until v2.
+      description: |
+        Cash from Horizon's wallet ledger, holdings valued at the shared cached market
+        prices (largest position first), and total value. Cash and holdings are read in
+        one snapshot. The watchlist card stays empty until v2.
       responses:
         "200":
           description: The signed-in user's portfolio
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Portfolio" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /api/v1/portfolio/history:
+    get:
+      tags: [portfolio]
+      operationId: getPortfolioHistory
+      summary: Total portfolio value at the end of each day, for the performance chart (FR-04)
+      description: |
+        One point per UTC day for the last 30 days, starting the day the wallet was first
+        funded (empty before that). Rebuilt from the ledger and the trades: cash up to that
+        day plus coins held then, priced at that day's last close. Today's point uses the
+        live price, so it matches `GET /portfolio`.
+      responses:
+        "200":
+          description: The signed-in user's value history, oldest first
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PortfolioHistory" }
         "401": { $ref: "#/components/responses/Unauthorized" }
 
 components:
@@ -1108,3 +1129,19 @@ components:
           description: Always empty in v1. Filled by FR-09 in v2.
           items: { $ref: "#/components/schemas/AssetQuote" }
         freshness: { $ref: "#/components/schemas/Freshness" }
+    PortfolioHistory:
+      type: object
+      required: [points]
+      properties:
+        points:
+          type: array
+          items: { $ref: "#/components/schemas/PortfolioPoint" }
+    PortfolioPoint:
+      type: object
+      required: [date, value]
+      properties:
+        date: { type: string, format: date, example: "2026-12-07" }
+        value:
+          allOf:
+            - $ref: "#/components/schemas/Money"
+          description: Total value (cash plus coins) at the end of that day
