@@ -6,7 +6,6 @@ import {
   ArrowRightIcon,
   BuildingIcon,
   CheckIcon,
-  ClockIcon,
   Loader2Icon,
 } from "lucide-react";
 import { useCurrentUser } from "@/components/session-provider";
@@ -454,7 +453,6 @@ function DoneStep({
   deposit: Deposit;
 }) {
   const router = useRouter();
-  const clearing = deposit.status !== "COMPLETED";
 
   return (
     <Card>
@@ -464,27 +462,10 @@ function DoneStep({
         </span>
         <CardTitle className="mt-2 text-xl">You&apos;re all set</CardTitle>
         <CardDescription>
-          {account.institutionName} is linked.{" "}
-          {clearing
-            ? `${formatMoney(deposit.amount)} is on its way to your practice wallet.`
-            : `Your practice wallet holds ${formatMoney(deposit.cashBalance)}.`}
+          {account.institutionName} is linked. Your practice wallet holds{" "}
+          {formatMoney(deposit.cashBalance)}, ready to trade.
         </CardDescription>
       </CardHeader>
-      {clearing && (
-        <CardContent>
-          <div
-            role="status"
-            className="flex gap-3 rounded-lg border bg-muted/40 p-3 text-sm"
-          >
-            <ClockIcon aria-hidden className="mt-0.5 size-4 shrink-0" />
-            <p className="text-muted-foreground">
-              Large deposits go over the sandbox&apos;s instant limit, so they
-              finish in Alpaca&apos;s end-of-day processing. You can look around
-              in the meantime.
-            </p>
-          </div>
-        </CardContent>
-      )}
       <CardFooter className="justify-center">
         <Button onClick={() => router.push("/dashboard")}>
           Go to dashboard

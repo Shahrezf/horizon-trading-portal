@@ -17,8 +17,10 @@ import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.EnumSet;
 import java.util.HexFormat;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -26,26 +28,31 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
 /**
- * Funds the practice wallet (FR-03, TC008, TC009): ACH out of the user's Unit account, then a cash
- * journal (JNLC) from the firm account into their Alpaca account, which the sandbox executes at
- * once so the money can be traded straight away. (The two sandboxes are not connected, so the Unit
- * payment never actually reaches Alpaca; the journal stands in for its arrival.)
+ * Funds the practice wallet (FR-03, TC008, TC009). The money comes out of the user's Unit account
+ * by ACH, and as soon as Unit accepts the debit it is credited to Horizon's own ledger ({@link
+ * Ledger}), so the user can trade straight away. The matching Alpaca ACH transfer is sent and
+ * tracked in the background ({@link BankingSettler}); if Alpaca refuses it, the credit is reversed.
+ * (The two sandboxes are not connected, so the Unit payment never actually reaches Alpaca; the
+ * Alpaca transfer stands in for its arrival.)
  *
  * <p>The client's Idempotency-Key is the deposit's identity. The same key and body return the
  * original deposit (200), the same key with another body is refused (409). The key also goes to
- * Unit and Alpaca, and the Unit payment id is saved before Alpaca is called, so a retry never takes
- * money out of Unit twice. If Alpaca fails after Unit paid, the deposit is FAILED and the same key
- * retries only the Alpaca step. Reversing the Unit payment is out of scope for v1.
+ * Unit and Alpaca, and the Unit payment id is saved before anything else happens, so a retry never
+ * takes money out of Unit twice. Reversing the Unit payment is out of scope for v1.
  */
 @Service
 public class DepositService {
 
   private static final Logger log = LoggerFactory.getLogger(DepositService.class);
 
+  private static final EnumSet<Deposit.Settlement> UNSETTLED =
+      EnumSet.of(Deposit.Settlement.WAITING, Deposit.Settlement.SENT);
+
   /** The result of POST /wallet/deposits. {@code created} is false for a replayed key. */
   public record DepositResult(DepositResponse deposit, boolean created) {}
 
   private final DepositRepository deposits;
+  private final Ledger ledger;
   private final BankLinkService banks;
   private final BrokerageService brokerage;
   private final UserLocks locks;
@@ -53,11 +60,13 @@ public class DepositService {
 
   public DepositService(
       DepositRepository deposits,
+      Ledger ledger,
       BankLinkService banks,
       BrokerageService brokerage,
       UserLocks locks,
       AuditLogService audit) {
     this.deposits = deposits;
+    this.ledger = ledger;
     this.banks = banks;
     this.brokerage = brokerage;
     this.locks = locks;
@@ -80,7 +89,8 @@ public class DepositService {
             ErrorCode.IDEMPOTENCY_KEY_REUSED,
             "This deposit key was already used for a different deposit.");
       }
-      if (existing.getStatus() == Deposit.Status.COMPLETED) {
+      // Credited, or credited and then reversed by Alpaca: either way it is final
+      if (existing.getSettlement() != null) {
         return new DepositResult(view(existing), false);
       }
     }
@@ -103,11 +113,9 @@ public class DepositService {
       }
       deposit =
           deposits.save(new Deposit(userId, bank.getId(), request.amount(), idempotencyKey, hash));
-    } else {
-      deposit.pending();
     }
 
-    // Step 1: Unit. A failure here leaves no money moved, so no deposit is kept
+    // Step 1: Unit. A failure here leaves no money moved, so a new deposit is not kept
     if (deposit.getUnitPaymentId() == null) {
       try {
         deposit.unitPaid(banks.payToWallet(bank, broker, deposit.getAmount(), idempotencyKey).id());
@@ -123,30 +131,43 @@ public class DepositService {
       deposit = deposits.save(deposit);
     }
 
-    // Step 2: Alpaca
-    Deposit saved = settleAtAlpaca(deposit, broker, clientIp);
-    return new DepositResult(view(saved, broker), existing == null);
+    // Step 2: credit the ledger. The money is spendable from here on
+    ledger.creditDeposit(deposit);
+    deposit.credited(ledger.cash(userId));
+    deposit = deposits.save(deposit);
+    audit.record(
+        AuditEvent.DEPOSIT_COMPLETED,
+        userId,
+        Map.of("depositId", deposit.getId(), "amount", deposit.getAmount().toPlainString()),
+        clientIp);
+
+    // Step 3: start the Alpaca transfer now if we can; the settler finishes it either way
+    try {
+      deposit = settleAtAlpaca(deposit, broker);
+    } catch (ApiException e) {
+      log.warn("Alpaca transfer for deposit {} not sent yet: {}", deposit.getId(), e.getCode());
+    }
+    return new DepositResult(view(deposit), existing == null);
   }
 
   /**
-   * Re-checks deposits whose Alpaca transfer was still clearing. The sandbox takes several minutes
-   * (seen QUEUED → SENT_TO_CLEARING), so this runs in the background ({@link BankingSettler}) and
-   * the deposit completes even if the user has left the page.
+   * Moves credited deposits along at Alpaca: sends the ACH transfer once the ACH link is approved
+   * (about 2 minutes after linking in the sandbox), then follows it until it settles. Runs in the
+   * background ({@link BankingSettler}); the user's cash never waits on it.
    */
   public void settlePending() {
-    for (Deposit pending :
-        deposits.findByStatusAndAlpacaTransferIdIsNotNull(Deposit.Status.PENDING)) {
+    for (Deposit pending : deposits.findBySettlementIn(UNSETTLED)) {
       try {
         locks.withLock(
             pending.getUserId(),
             () -> {
               Deposit current = deposits.findById(pending.getId()).orElse(null);
-              if (current == null || current.getStatus() != Deposit.Status.PENDING) {
+              if (current == null || !UNSETTLED.contains(current.getSettlement())) {
                 return null;
               }
-              brokerage
-                  .find(current.getUserId())
-                  .ifPresent(broker -> settleAtAlpaca(current, broker, null));
+              banks
+                  .readyForAch(current.getUserId())
+                  .ifPresent(broker -> settleAtAlpaca(current, broker));
               return null;
             });
       } catch (ApiException e) {
@@ -155,63 +176,38 @@ public class DepositService {
     }
   }
 
-  /** Step 2: send (or re-check) the Alpaca transfer and record the outcome. */
-  private Deposit settleAtAlpaca(Deposit current, BrokerageAccount broker, String clientIp) {
-    UUID idempotencyKey = current.getIdempotencyKey();
-    Transfer transfer;
-    try {
-      transfer =
-          current.getAlpacaTransferId() == null
-              ? brokerage.deposit(broker, current.getAmount(), idempotencyKey)
-              : brokerage
-                  .refreshTransfer(broker, current.getAlpacaTransferId())
-                  .orElseGet(() -> brokerage.deposit(broker, current.getAmount(), idempotencyKey));
-    } catch (ApiException e) {
-      fail(current, e.getCode(), clientIp);
-      throw e;
+  /** Sends (or re-checks) the Alpaca ACH transfer for a credited deposit. */
+  private Deposit settleAtAlpaca(Deposit current, BrokerageAccount broker) {
+    if (!broker.achApproved()) {
+      return current;
     }
-    current.alpacaTransfer(transfer.id());
-    if (transfer.failed()) {
-      fail(current, ErrorCode.BROKER_ERROR, clientIp);
-      throw BrokerageService.brokerError();
+    Optional<Transfer> transfer =
+        current.getAlpacaTransferId() == null
+            ? Optional.of(
+                brokerage.deposit(broker, current.getAmount(), current.getIdempotencyKey()))
+            : brokerage.refreshTransfer(broker, current.getAlpacaTransferId());
+    if (transfer.isEmpty()) {
+      return current;
     }
-    if (transfer.complete()) {
-      current.completed(null);
-      deposits.save(current);
+    current.sent(transfer.get().id());
+    if (transfer.get().complete()) {
+      current.settled();
+    } else if (transfer.get().failed()) {
+      ledger.reverseDeposit(current);
+      current.rejected(ErrorCode.BROKER_ERROR.name());
       audit.record(
-          AuditEvent.DEPOSIT_COMPLETED,
+          AuditEvent.DEPOSIT_FAILED,
           current.getUserId(),
-          Map.of("depositId", current.getId(), "amount", current.getAmount().toPlainString()),
-          clientIp);
-      // Saved as COMPLETED first: if reading the balance fails, a replay still finds it done
-      current.completed(brokerage.balances(broker).cash());
+          Map.of("depositId", current.getId(), "code", ErrorCode.BROKER_ERROR.name()),
+          null);
     }
     return deposits.save(current);
   }
 
-  private void fail(Deposit deposit, ErrorCode code, String clientIp) {
-    deposit.failed(code.name());
-    deposits.save(deposit);
-    audit.record(
-        AuditEvent.DEPOSIT_FAILED,
-        deposit.getUserId(),
-        Map.of("depositId", deposit.getId(), "code", code.name()),
-        clientIp);
-  }
-
+  /** Cash is the ledger balance just after this deposit was credited, or now if it never was. */
   private DepositResponse view(Deposit d) {
-    return view(d, null);
-  }
-
-  /** Cash is the balance saved when the deposit completed, or read live while it is pending. */
-  private DepositResponse view(Deposit d, BrokerageAccount broker) {
-    BigDecimal cash = d.getCashBalanceAfter();
-    if (cash == null) {
-      cash =
-          broker != null
-              ? brokerage.balances(broker).cash()
-              : brokerage.find(d.getUserId()).map(b -> brokerage.balances(b).cash()).orElseThrow();
-    }
+    BigDecimal cash =
+        d.getCashBalanceAfter() != null ? d.getCashBalanceAfter() : ledger.cash(d.getUserId());
     return new DepositResponse(
         d.getId(),
         d.getBankAccountId(),

@@ -6,10 +6,12 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 /**
- * Finishes bank links and deposits the sandboxes are still settling (T11). Alpaca approves ACH
- * links in about 2 minutes and clears ACH deposits in batches, minutes later, so without this a
- * user who left the page would stay PENDING. Runs only while the backend is awake (Render's free
- * plan sleeps when idle); the next request or wake-up picks pending work up again.
+ * Finishes the Alpaca side of bank links and deposits in the background (T11). Users never wait on
+ * it: links are usable once both accounts are open, and deposits are credited to Horizon's ledger
+ * at once. This sends each deposit's ACH transfer once Alpaca approves the ACH link (about 2
+ * minutes in the sandbox) and follows it until it clears, reversing the credit if Alpaca refuses
+ * it. Runs only while the backend is awake (Render's free plan sleeps when idle); the next wake-up
+ * picks pending work up again.
  */
 @Component
 @ConditionalOnProperty(

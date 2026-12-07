@@ -14,7 +14,11 @@ import java.util.UUID;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 
-/** One wallet funding, Unit → Alpaca, keyed by the client's Idempotency-Key (FR-03, TC008). */
+/**
+ * One wallet funding, keyed by the client's Idempotency-Key (FR-03, TC008). {@code status} is what
+ * the user sees: COMPLETED once the money is credited to Horizon's ledger. {@code settlement} is
+ * the Alpaca ACH transfer behind it, which clears in the background.
+ */
 @Entity
 @Table(name = "deposits")
 public class Deposit {
@@ -23,6 +27,18 @@ public class Deposit {
     PENDING,
     COMPLETED,
     FAILED
+  }
+
+  /** The Alpaca side of a credited deposit. */
+  public enum Settlement {
+    /** Credited; the ACH transfer is not created yet (e.g. the ACH link is not approved). */
+    WAITING,
+    /** The ACH transfer exists and is clearing. */
+    SENT,
+    /** Alpaca received the money. */
+    SETTLED,
+    /** Alpaca refused it; the credit was reversed. */
+    REJECTED
   }
 
   @Id
@@ -54,6 +70,10 @@ public class Deposit {
   @Column(nullable = false, length = 16)
   private Status status = Status.PENDING;
 
+  @Enumerated(EnumType.STRING)
+  @Column(length = 16)
+  private Settlement settlement;
+
   @Column(name = "cash_balance_after", precision = 18, scale = 2)
   private BigDecimal cashBalanceAfter;
 
@@ -83,18 +103,28 @@ public class Deposit {
     this.unitPaymentId = paymentId;
   }
 
-  void alpacaTransfer(String transferId) {
-    this.alpacaTransferId = transferId;
-  }
-
-  void completed(BigDecimal cashBalance) {
+  /** The money is in the user's ledger; Alpaca settles later. */
+  void credited(BigDecimal cashBalance) {
     this.status = Status.COMPLETED;
+    this.settlement = Settlement.WAITING;
     this.cashBalanceAfter = cashBalance;
     this.errorCode = null;
   }
 
-  void pending() {
-    this.status = Status.PENDING;
+  void sent(String transferId) {
+    this.alpacaTransferId = transferId;
+    this.settlement = Settlement.SENT;
+  }
+
+  void settled() {
+    this.settlement = Settlement.SETTLED;
+  }
+
+  /** Alpaca refused the transfer, so the credit has been reversed. */
+  void rejected(String code) {
+    this.status = Status.FAILED;
+    this.settlement = Settlement.REJECTED;
+    this.errorCode = code;
   }
 
   void failed(String code) {
@@ -136,6 +166,10 @@ public class Deposit {
 
   public Status getStatus() {
     return status;
+  }
+
+  public Settlement getSettlement() {
+    return settlement;
   }
 
   public BigDecimal getCashBalanceAfter() {

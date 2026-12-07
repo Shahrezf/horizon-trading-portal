@@ -243,10 +243,11 @@ export interface paths {
         put?: never;
         /**
          * Move practice money from the Unit account into the Alpaca wallet (TC008, TC009)
-         * @description Sends a sandbox ACH payment out of the user's Unit account, then credits the
-         *     Alpaca wallet with a cash journal (JNLC) from the firm account, which the sandbox
-         *     executes at once. Both provider calls carry `Idempotency-Key`, so a retry never
-         *     moves money twice.
+         * @description Sends a sandbox ACH payment out of the user's Unit account and, once Unit accepts
+         *     it, credits the wallet in Horizon's own ledger, so the cash is spendable in the
+         *     same request. The Alpaca ACH transfer behind it is sent and followed in the
+         *     background; if Alpaca refuses it, the credit is reversed. Provider calls carry
+         *     `Idempotency-Key`, so a retry never moves money twice.
          */
         post: operations["fundWallet"];
         delete?: never;
@@ -519,13 +520,10 @@ export interface components {
         OnboardingStatus: {
             bankLinked: boolean;
             /**
-             * @description True once a deposit is PENDING or COMPLETED. Deposits usually complete at once; a
-             *     large one can wait for Alpaca's end-of-day processing and still counts. A deposit
-             *     that fails stops counting, so the user is sent back to fund again.
+             * @description True once a deposit has been credited (COMPLETED). A deposit that Alpaca later
+             *     rejects is reversed and stops counting, so the user is sent back to fund again.
              */
             walletFunded: boolean;
-            /** @description True while a deposit is still clearing. The dashboard shows "on its way" until it settles. */
-            depositPending: boolean;
             /** @description True once a bank is linked and the wallet has been funded. Route to /dashboard when true. */
             complete: boolean;
         };
@@ -557,7 +555,7 @@ export interface components {
             linkedAt: string;
         };
         Wallet: {
-            /** @description Settled practice cash in the Alpaca sandbox account */
+            /** @description Practice cash in Horizon's ledger, including deposits Alpaca is still settling */
             cashBalance: components["schemas"]["Money"];
             /** @description What the user can spend on a trade right now */
             buyingPower: components["schemas"]["Money"];
@@ -575,10 +573,10 @@ export interface components {
             linkedAccountId: string;
             amount: components["schemas"]["Money"];
             /**
-             * @description COMPLETED once Alpaca's journal has executed, normally in the same request. A
-             *     journal over the firm's limit stays PENDING until Alpaca's end-of-day processing;
-             *     the backend keeps checking in the background, so poll /wallet or /auth/me
-             *     (onboarding.depositPending) until it is done.
+             * @description COMPLETED once the money is credited to the wallet, in the same request. FAILED
+             *     if the bank debit failed, or if Alpaca later refused the transfer and the credit
+             *     was reversed. PENDING only if the request was cut off mid-way; retry with the
+             *     same Idempotency-Key.
              * @enum {string}
              */
             status: "PENDING" | "COMPLETED" | "FAILED";

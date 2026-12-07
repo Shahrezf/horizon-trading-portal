@@ -155,8 +155,8 @@ public class BankLinkService {
 
     BrokerageAccount broker = brokerage.open(userId, clientIp);
     if (broker.active() && !broker.achApproved()) {
-      // Kept as the record that the two accounts belong together, but deposits are journaled
-      // from the firm account, so the link does not wait ~2 minutes for ACH approval or fail on it
+      // Deposits are credited to Horizon's ledger at once, so the link does not wait ~2 minutes
+      // for ACH approval or fail on it; readyForAch finishes it in the background
       try {
         broker =
             brokerage.linkAch(broker, unitAccount.accountNumber(), unitAccount.routingNumber());
@@ -183,6 +183,24 @@ public class BankLinkService {
           broker.getCryptoStatus());
     }
     return new LinkResult(view(bank, unitAccount.available()), true);
+  }
+
+  /**
+   * The user's brokerage account, with the ACH link to their Unit account finished if Alpaca has
+   * approved it by now. Used by the deposit settler, which can only send ACH transfers over an
+   * approved link. Empty if the user has no active link.
+   */
+  public Optional<BrokerageAccount> readyForAch(UUID userId) {
+    BankAccount bank = banks.findByUserId(userId).filter(BankAccount::active).orElse(null);
+    BrokerageAccount broker = brokerage.find(userId).filter(BrokerageAccount::active).orElse(null);
+    if (bank == null || broker == null) {
+      return Optional.empty();
+    }
+    if (!broker.achApproved()) {
+      DepositAccount unitAccount = unitAccount(bank);
+      broker = brokerage.linkAch(broker, unitAccount.accountNumber(), unitAccount.routingNumber());
+    }
+    return Optional.of(broker);
   }
 
   /** Steps 1 to 3. Returns the Unit account with its full number, which is used and not kept. */

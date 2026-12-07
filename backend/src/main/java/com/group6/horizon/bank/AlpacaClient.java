@@ -13,7 +13,6 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -92,24 +91,6 @@ public class AlpacaClient {
 
     public boolean failed() {
       return "REJECTED".equals(status) || "CANCELED".equals(status) || "RETURNED".equals(status);
-    }
-  }
-
-  /**
-   * A cash journal (JNLC) from the firm account. {@code executed} means the balance is updated
-   * (JNLC v2 adds {@code activity_created} after it). In the sandbox, amounts under the firm's
-   * limit execute at once; larger ones wait as {@code pending} until end of day.
-   */
-  public record Journal(String id, String status, BigDecimal amount) {
-    public boolean complete() {
-      return "executed".equals(status) || "activity_created".equals(status);
-    }
-
-    public boolean failed() {
-      return switch (status) {
-        case "rejected", "canceled", "refused", "deleted", "correct" -> true;
-        default -> false;
-      };
     }
   }
 
@@ -289,33 +270,6 @@ public class AlpacaClient {
         .findFirst();
   }
 
-  // ---------------------------------------------------------------- journals
-
-  /**
-   * {@code POST /v1/journals}: moves practice cash from the firm account into the user's account.
-   * The idempotency key makes a retry safe: Alpaca returns the original journal for the same key
-   * and body, and 422 for the same key with a different body.
-   */
-  public Journal createCashJournal(
-      String fromAccountId, String toAccountId, BigDecimal amount, UUID idempotencyKey) {
-    Map<String, Object> body = new LinkedHashMap<>();
-    body.put("entry_type", "JNLC");
-    body.put("from_account", fromAccountId);
-    body.put("to_account", toAccountId);
-    body.put("amount", amount.setScale(2, RoundingMode.UNNECESSARY).toPlainString());
-    body.put("description", "Horizon practice wallet deposit " + idempotencyKey);
-    return journal(
-        send(
-            http.post()
-                .uri("/v1/journals")
-                .header("Idempotency-Key", idempotencyKey.toString())
-                .body(body)));
-  }
-
-  public Journal getJournal(String journalId) {
-    return journal(send(http.get().uri("/v1/journals/{id}", journalId)));
-  }
-
   // ---------------------------------------------------------------- balances
 
   public TradingAccount getTradingAccount(String accountId) {
@@ -383,15 +337,6 @@ public class AlpacaClient {
 
   private static Transfer transfer(JsonNode n) {
     return new Transfer(n.path("id").asText(""), n.path("status").asText(""), decimal(n, "amount"));
-  }
-
-  private static Journal journal(JsonNode n) {
-    String id = n.path("id").asText(null);
-    if (id == null || id.isBlank()) {
-      throw new AlpacaException(0, "Alpaca journal response has no id", null);
-    }
-    return new Journal(
-        id, n.path("status").asText("").toLowerCase(Locale.ROOT), decimal(n, "net_amount"));
   }
 
   private static <T> List<T> list(JsonNode root, Function<JsonNode, T> map) {

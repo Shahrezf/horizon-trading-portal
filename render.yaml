@@ -45,9 +45,6 @@ services:
         sync: false
       - key: ALPACA_BROKER_SECRET
         sync: false
-      # Firm account that wallet deposits are journaled from (instant funding)
-      - key: ALPACA_FIRM_ACCOUNT_ID
-        sync: false
       # Public URL of horizon-ai (free services have no private network). Unused until v2.
       - key: AI_SERVICE_URL
         sync: false

@@ -43,7 +43,6 @@ import {
 } from "@/lib/format";
 import { useApi } from "@/lib/api/use-api";
 import { cn } from "@/lib/utils";
-import { DepositPendingNotice } from "./deposit-pending-notice";
 
 const FEATURED = ["BTC", "ETH", "SOL"] as const;
 
@@ -77,8 +76,6 @@ export function DashboardView() {
           </Link>
         </Button>
       </PageHeader>
-
-      <DepositPendingNotice />
 
       <KpiRow assets={assets} portfolio={portfolio} />
 
@@ -148,7 +145,7 @@ export function DashboardView() {
   );
 }
 
-/** The wallet is polled slowly; it only changes when a deposit settles. */
+/** Polled slowly: cash only changes on a deposit, or if Alpaca reverses one. */
 const WALLET_REFRESH_MS = 60_000;
 
 function cashOnly(wallet: Wallet): PortfolioValue {
