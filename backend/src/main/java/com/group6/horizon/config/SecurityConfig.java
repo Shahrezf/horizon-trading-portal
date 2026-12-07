@@ -17,8 +17,8 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtGra
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.AccessDeniedHandler;
-import org.springframework.security.web.authentication.session.NullAuthenticatedSessionStrategy;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
+import org.springframework.security.web.csrf.CsrfFilter;
 import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
 
 /**
@@ -68,14 +68,19 @@ public class SecurityConfig {
     AuthenticationEntryPoint entryPoint = new ProblemDetailAuthenticationEntryPoint(objectMapper);
     AccessDeniedHandler accessDenied = new ProblemDetailAccessDeniedHandler(objectMapper, audit);
 
-    http.csrf(
-            csrf ->
-                csrf.csrfTokenRepository(csrfRepository)
-                    .csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler())
-                    // Stateless JWT auth "authenticates" every request, and the default
-                    // CsrfAuthenticationStrategy then deletes XSRF-TOKEN each time, so the
-                    // next POST would fail CSRF. Keep the token for the life of the cookie.
-                    .sessionAuthenticationStrategy(new NullAuthenticatedSessionStrategy()))
+    // CSRF is our own filter, not http.csrf(). The resource server switches CSRF off for any
+    // request whose bearer token resolves, and ours resolves from the hz_access cookie, so with
+    // http.csrf() every signed-in POST skipped the check (NFR-02). The browser sends that cookie
+    // on its own, which is exactly what CSRF protection is for. This filter checks every
+    // state-changing request, signed in or not, and the frontend already sends X-XSRF-TOKEN.
+    // It also avoids CsrfAuthenticationStrategy, which deleted XSRF-TOKEN on each stateless
+    // "login" and broke the next POST.
+    CsrfFilter csrfFilter = new CsrfFilter(csrfRepository);
+    csrfFilter.setRequestHandler(new CsrfTokenRequestAttributeHandler());
+    csrfFilter.setAccessDeniedHandler(accessDenied);
+
+    http.csrf(AbstractHttpConfigurer::disable)
+        .addFilter(csrfFilter)
         .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
         .httpBasic(AbstractHttpConfigurer::disable)
         .formLogin(AbstractHttpConfigurer::disable)

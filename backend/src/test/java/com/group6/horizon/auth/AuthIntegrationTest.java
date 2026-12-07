@@ -189,6 +189,25 @@ class AuthIntegrationTest {
   }
 
   @Test
+  void signedInStateChangeWithoutCsrfIsRejected() throws Exception {
+    // NFR-02, TC004: the access cookie is sent by the browser on its own, so a signed-in POST
+    // needs the CSRF token too. The resource server used to skip CSRF when a token was present.
+    Cookie access = accessCookie(register("ada@example.com"));
+
+    mvc.perform(post("/api/v1/auth/verify-email/resend").cookie(access))
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.code").value("CSRF_INVALID"));
+    assertThat(auditLog.findByEventType(AuditEvent.CSRF_REJECTED)).hasSize(1);
+
+    int withToken =
+        mvc.perform(post("/api/v1/auth/verify-email/resend").with(csrf()).cookie(access))
+            .andReturn()
+            .getResponse()
+            .getStatus();
+    assertThat(withToken).isNotEqualTo(403);
+  }
+
+  @Test
   void authenticatedRequestKeepsTheCsrfCookie() throws Exception {
     // NFR-02: a signed-in GET must not delete XSRF-TOKEN, or the next POST fails CSRF
     MvcResult registered = register("ada@example.com");
