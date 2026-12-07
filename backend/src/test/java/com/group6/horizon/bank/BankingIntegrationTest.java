@@ -83,7 +83,7 @@ class BankingIntegrationTest {
   @BeforeEach
   void setUp() {
     jdbc.execute(
-        "TRUNCATE deposits, bank_accounts, brokerage_accounts, audit_log, refresh_sessions, users"
+        "TRUNCATE ledger_entries, deposits, bank_accounts, brokerage_accounts, audit_log, refresh_sessions, users"
             + " RESTART IDENTITY CASCADE");
     happyProviders();
   }
@@ -105,10 +105,7 @@ class BankingIntegrationTest {
     when(alpaca.createAchRelationship(eq(ALPACA_ID), anyString(), anyString(), anyString()))
         .thenReturn(new AlpacaClient.AchRelationship("rel-1", "APPROVED"));
     when(alpaca.createAchDeposit(eq(ALPACA_ID), eq("rel-1"), any(), any()))
-        .thenReturn(new AlpacaClient.Transfer("tr-1", "COMPLETE", new BigDecimal("500")));
-    when(alpaca.getTradingAccount(ALPACA_ID))
-        .thenReturn(
-            new AlpacaClient.TradingAccount(new BigDecimal("500.00"), new BigDecimal("500.00")));
+        .thenReturn(transfer("QUEUED"));
   }
 
   private static UnitClient.DepositAccount unitAccount(String available) {
@@ -310,7 +307,10 @@ class BankingIntegrationTest {
         .andExpect(jsonPath("$.id").value(id(first)));
 
     verify(unit, times(1)).sendAch(eq("10002"), any(), any(), eq(key));
+    // The ACH transfer carries the same key, so Alpaca never receives it twice
     verify(alpaca, times(1)).createAchDeposit(ALPACA_ID, "rel-1", new BigDecimal("500.00"), key);
+    assertThat(jdbc.queryForObject("SELECT settlement FROM deposits", String.class))
+        .isEqualTo("SENT");
     mvc.perform(get("/api/v1/auth/me").cookie(user))
         .andExpect(jsonPath("$.onboarding.walletFunded").value(true))
         .andExpect(jsonPath("$.onboarding.complete").value(true));
@@ -372,28 +372,42 @@ class BankingIntegrationTest {
   }
 
   @Test
-  void anAlpacaFailureMarksTheDepositFailedAndTheSameKeyRetriesOnlyAlpaca() throws Exception {
+  void cashIsTheSumOfCreditedDeposits() throws Exception {
     Cookie user = signUp("ada@example.com");
     String accountId = link(user);
-    UUID key = UUID.randomUUID();
+    fund(user, UUID.randomUUID(), accountId, "500.00").andExpect(status().isCreated());
+
+    fund(user, UUID.randomUUID(), accountId, "250.00")
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.cashBalance").value("750.00"));
+    mvc.perform(get("/api/v1/wallet").cookie(user))
+        .andExpect(jsonPath("$.cashBalance").value("750.00"))
+        .andExpect(jsonPath("$.buyingPower").value("750.00"));
+  }
+
+  @Test
+  void anAlpacaOutageDoesNotHoldUpTheMoney() throws Exception {
+    // The ledger credits the deposit at once; the settler sends the transfer when Alpaca is back
+    Cookie user = signUp("ada@example.com");
+    String accountId = link(user);
     when(alpaca.createAchDeposit(any(), any(), any(), any()))
         .thenThrow(new AlpacaException(500, "down", null))
-        .thenReturn(new AlpacaClient.Transfer("tr-1", "COMPLETE", new BigDecimal("500")));
+        .thenReturn(transfer("QUEUED"));
 
-    fund(user, key, accountId, "500.00")
-        .andExpect(status().isBadGateway())
-        .andExpect(jsonPath("$.code").value("BROKER_ERROR"));
-    assertThat(jdbc.queryForObject("SELECT status FROM deposits", String.class))
-        .isEqualTo("FAILED");
+    fund(user, UUID.randomUUID(), accountId, "500.00")
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.status").value("COMPLETED"))
+        .andExpect(jsonPath("$.cashBalance").value("500.00"));
+    assertThat(jdbc.queryForObject("SELECT settlement FROM deposits", String.class))
+        .isEqualTo("WAITING");
     mvc.perform(get("/api/v1/auth/me").cookie(user))
-        .andExpect(jsonPath("$.onboarding.walletFunded").value(false));
-    assertThat(jdbc.queryForObject("SELECT unit_payment_id FROM deposits", String.class))
-        .isEqualTo("77");
+        .andExpect(jsonPath("$.onboarding.walletFunded").value(true));
 
-    fund(user, key, accountId, "500.00")
-        .andExpect(status().isOk())
-        .andExpect(jsonPath("$.status").value("COMPLETED"));
-    // Unit paid out exactly once across both attempts
+    depositService.settlePending();
+
+    assertThat(jdbc.queryForObject("SELECT settlement FROM deposits", String.class))
+        .isEqualTo("SENT");
+    verify(alpaca, times(2)).createAchDeposit(any(), any(), any(), any());
     verify(unit, times(1)).sendAch(any(), any(), any(), any());
   }
 
@@ -431,77 +445,118 @@ class BankingIntegrationTest {
   // ---------------------------------------------------------------- settling in the background
 
   @Test
-  void aDepositStillClearingCompletesInTheBackground() throws Exception {
-    // Seen in the real sandbox on Dec 6: QUEUED, then SENT_TO_CLEARING for several minutes
+  void theAchTransferSettlesInTheBackground() throws Exception {
     Cookie user = signUp("ada@example.com");
     String accountId = link(user);
-    when(alpaca.createAchDeposit(any(), any(), any(), any()))
-        .thenReturn(new AlpacaClient.Transfer("tr-1", "QUEUED", new BigDecimal("500")));
-    when(alpaca.findTransfer(ALPACA_ID, "tr-1"))
-        .thenReturn(
-            Optional.of(
-                new AlpacaClient.Transfer("tr-1", "SENT_TO_CLEARING", new BigDecimal("500"))));
-    when(alpaca.getTradingAccount(ALPACA_ID))
-        .thenReturn(new AlpacaClient.TradingAccount(BigDecimal.ZERO, BigDecimal.ZERO));
+    fund(user, UUID.randomUUID(), accountId, "500.00").andExpect(status().isCreated());
 
-    fund(user, UUID.randomUUID(), accountId, "500.00")
-        .andExpect(status().isCreated())
-        .andExpect(jsonPath("$.status").value("PENDING"))
-        .andExpect(jsonPath("$.cashBalance").value("0.00"));
-
+    when(alpaca.findTransfer(ALPACA_ID, "tr-1")).thenReturn(Optional.of(transfer("QUEUED")));
     depositService.settlePending(); // still clearing: nothing changes
-    assertThat(jdbc.queryForObject("SELECT status FROM deposits", String.class))
-        .isEqualTo("PENDING");
-    // Onboarding is done while the money clears, so a new user is not stuck (T12)
-    mvc.perform(get("/api/v1/auth/me").cookie(user))
-        .andExpect(jsonPath("$.onboarding.walletFunded").value(true))
-        .andExpect(jsonPath("$.onboarding.depositPending").value(true))
-        .andExpect(jsonPath("$.onboarding.complete").value(true));
+    assertThat(jdbc.queryForObject("SELECT settlement FROM deposits", String.class))
+        .isEqualTo("SENT");
 
-    when(alpaca.findTransfer(ALPACA_ID, "tr-1"))
-        .thenReturn(
-            Optional.of(new AlpacaClient.Transfer("tr-1", "COMPLETE", new BigDecimal("500"))));
-    when(alpaca.getTradingAccount(ALPACA_ID))
-        .thenReturn(
-            new AlpacaClient.TradingAccount(new BigDecimal("500.00"), new BigDecimal("500.00")));
+    when(alpaca.findTransfer(ALPACA_ID, "tr-1")).thenReturn(Optional.of(transfer("COMPLETE")));
     depositService.settlePending();
 
-    assertThat(jdbc.queryForObject("SELECT status FROM deposits", String.class))
-        .isEqualTo("COMPLETED");
-    assertThat(jdbc.queryForObject("SELECT cash_balance_after FROM deposits", BigDecimal.class))
-        .isEqualByComparingTo("500.00");
-    mvc.perform(get("/api/v1/auth/me").cookie(user))
-        .andExpect(jsonPath("$.onboarding.walletFunded").value(true))
-        .andExpect(jsonPath("$.onboarding.depositPending").value(false));
-    verify(unit, times(1)).sendAch(any(), any(), any(), any());
-    verify(alpaca, times(1)).createAchDeposit(any(), any(), any(), any());
+    assertThat(jdbc.queryForObject("SELECT settlement FROM deposits", String.class))
+        .isEqualTo("SETTLED");
+    mvc.perform(get("/api/v1/wallet").cookie(user))
+        .andExpect(jsonPath("$.cashBalance").value("500.00"));
   }
 
   @Test
-  void aLinkWaitingOnAchApprovalFinishesInTheBackground() throws Exception {
-    // Seen in the real sandbox on Dec 6: the ACH relationship took about 2 minutes to approve
+  void aRejectedTransferReversesTheCreditOnce() throws Exception {
+    Cookie user = signUp("ada@example.com");
+    String accountId = link(user);
+    UUID key = UUID.randomUUID();
+    fund(user, key, accountId, "500.00").andExpect(status().isCreated());
+
+    when(alpaca.findTransfer(ALPACA_ID, "tr-1")).thenReturn(Optional.of(transfer("REJECTED")));
+    depositService.settlePending();
+    depositService.settlePending();
+
+    assertThat(jdbc.queryForObject("SELECT status FROM deposits", String.class))
+        .isEqualTo("FAILED");
+    assertThat(jdbc.queryForObject("SELECT settlement FROM deposits", String.class))
+        .isEqualTo("REJECTED");
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM ledger_entries", Integer.class))
+        .isEqualTo(2);
+    mvc.perform(get("/api/v1/wallet").cookie(user))
+        .andExpect(jsonPath("$.cashBalance").value("0.00"));
+    mvc.perform(get("/api/v1/auth/me").cookie(user))
+        .andExpect(jsonPath("$.onboarding.walletFunded").value(false));
+    assertThat(auditLog.findAll()).anyMatch(e -> e.getEventType() == AuditEvent.DEPOSIT_FAILED);
+    // Final: replaying the key returns the reversed deposit and moves no money
+    fund(user, key, accountId, "500.00")
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.status").value("FAILED"));
+    verify(unit, times(1)).sendAch(any(), any(), any(), any());
+  }
+
+  @Test
+  void aDepositWaitsForAchApprovalThenSendsTheTransfer() throws Exception {
     Cookie user = signUp("ada@example.com");
     AlpacaClient.AchRelationship queued = new AlpacaClient.AchRelationship("rel-1", "QUEUED");
     when(alpaca.createAchRelationship(eq(ALPACA_ID), anyString(), anyString(), anyString()))
         .thenReturn(queued);
     when(alpaca.listAchRelationships(ALPACA_ID))
         .thenReturn(List.of()) // before creating it
-        .thenReturn(List.of(queued), List.of(queued)) // the request's own re-checks
+        .thenReturn(List.of(queued));
+    String accountId = link(user);
+
+    fund(user, UUID.randomUUID(), accountId, "500.00")
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.cashBalance").value("500.00"));
+    verify(alpaca, never()).createAchDeposit(any(), any(), any(), any());
+
+    when(alpaca.listAchRelationships(ALPACA_ID))
         .thenReturn(List.of(new AlpacaClient.AchRelationship("rel-1", "APPROVED")));
+    depositService.settlePending();
+
+    verify(alpaca, times(1)).createAchDeposit(eq(ALPACA_ID), eq("rel-1"), any(), any());
+    assertThat(jdbc.queryForObject("SELECT settlement FROM deposits", String.class))
+        .isEqualTo("SENT");
+  }
+
+  @Test
+  void aLinkDoesNotWaitForAchApproval() throws Exception {
+    // Deposits are credited by Horizon's ledger, so the ~2 minute ACH approval does not hold up
+    // onboarding
+    Cookie user = signUp("ada@example.com");
+    AlpacaClient.AchRelationship queued = new AlpacaClient.AchRelationship("rel-1", "QUEUED");
+    when(alpaca.createAchRelationship(eq(ALPACA_ID), anyString(), anyString(), anyString()))
+        .thenReturn(queued);
+    when(alpaca.listAchRelationships(ALPACA_ID))
+        .thenReturn(List.of()) // before creating it
+        .thenReturn(List.of(queued));
 
     mvc.perform(post("/api/v1/bank/accounts").with(csrf()).cookie(user))
         .andExpect(status().isCreated())
-        .andExpect(jsonPath("$.status").value("PENDING"));
-
-    bankLinkService.settlePending();
-
-    mvc.perform(get("/api/v1/bank/accounts").cookie(user))
-        .andExpect(jsonPath("$[0].status").value("ACTIVE"));
+        .andExpect(jsonPath("$.status").value("ACTIVE"));
     mvc.perform(get("/api/v1/auth/me").cookie(user))
         .andExpect(jsonPath("$.onboarding.bankLinked").value(true));
     verify(alpaca, times(1)).createAchRelationship(any(), any(), any(), any());
-    verify(alpaca, times(1)).createAccount(any());
-    verify(unit, times(1)).createCheckingAccount(any(), any());
+  }
+
+  @Test
+  void anAchRelationshipFailureDoesNotBlockTheLink() throws Exception {
+    Cookie user = signUp("ada@example.com");
+    when(alpaca.createAchRelationship(any(), any(), any(), any()))
+        .thenThrow(new AlpacaException(500, "down", null));
+
+    mvc.perform(post("/api/v1/bank/accounts").with(csrf()).cookie(user))
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.status").value("ACTIVE"));
+    String accountId =
+        json.readTree(
+                mvc.perform(get("/api/v1/bank/accounts").cookie(user))
+                    .andReturn()
+                    .getResponse()
+                    .getContentAsString())
+            .get(0)
+            .get("id")
+            .asText();
+    fund(user, UUID.randomUUID(), accountId, "500.00").andExpect(status().isCreated());
   }
 
   @Test
@@ -518,6 +573,10 @@ class BankingIntegrationTest {
   }
 
   // ---------------------------------------------------------------- helpers
+
+  private static AlpacaClient.Transfer transfer(String status) {
+    return new AlpacaClient.Transfer("tr-1", status, new BigDecimal("500"));
+  }
 
   private Cookie signUp(String email) throws Exception {
     MvcResult result =

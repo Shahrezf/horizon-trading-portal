@@ -6,7 +6,6 @@ import {
   ArrowRightIcon,
   BuildingIcon,
   CheckIcon,
-  ClockIcon,
   Loader2Icon,
 } from "lucide-react";
 import { useCurrentUser } from "@/components/session-provider";
@@ -40,9 +39,9 @@ import { cn } from "@/lib/utils";
 const STEPS = ["Link bank", "Fund wallet", "Done"] as const;
 type Step = 0 | 1 | 2;
 
-/** Alpaca approves the ACH link in about 2 minutes; the backend checks every 60 s. */
+/** Alpaca opens the account within seconds; the backend also checks every 60 s. */
 const LINK_POLL_MS = 5_000;
-/** Well past Alpaca's ~2 minutes: offer a retry, which resumes from the last step. */
+/** Well past a normal link: offer a retry, which resumes from the last step. */
 const LINK_SLOW_MS = 5 * 60_000;
 
 /** The Unit sandbox account starts with $10,000.00 (application.yml). */
@@ -243,7 +242,7 @@ function LinkBankStep({
               <span className="text-muted-foreground">
                 {slow
                   ? "This is taking longer than usual. Try again to pick up where it stopped."
-                  : "Alpaca’s sandbox takes about 2 minutes to approve the bank link. This page moves on by itself, and it keeps going if you leave."}
+                  : "This usually takes a few seconds. This page moves on by itself, and it keeps going if you leave."}
               </span>
             </p>
           </div>
@@ -454,7 +453,6 @@ function DoneStep({
   deposit: Deposit;
 }) {
   const router = useRouter();
-  const clearing = deposit.status !== "COMPLETED";
 
   return (
     <Card>
@@ -464,27 +462,10 @@ function DoneStep({
         </span>
         <CardTitle className="mt-2 text-xl">You&apos;re all set</CardTitle>
         <CardDescription>
-          {account.institutionName} is linked.{" "}
-          {clearing
-            ? `${formatMoney(deposit.amount)} is on its way to your practice wallet.`
-            : `Your practice wallet holds ${formatMoney(deposit.cashBalance)}.`}
+          {account.institutionName} is linked. Your practice wallet holds{" "}
+          {formatMoney(deposit.cashBalance)}, ready to trade.
         </CardDescription>
       </CardHeader>
-      {clearing && (
-        <CardContent>
-          <div
-            role="status"
-            className="flex gap-3 rounded-lg border bg-muted/40 p-3 text-sm"
-          >
-            <ClockIcon aria-hidden className="mt-0.5 size-4 shrink-0" />
-            <p className="text-muted-foreground">
-              Alpaca&apos;s sandbox clears bank transfers in batches, so this
-              can take a few hours or until the next business day. You can look
-              around in the meantime.
-            </p>
-          </div>
-        </CardContent>
-      )}
       <CardFooter className="justify-center">
         <Button onClick={() => router.push("/dashboard")}>
           Go to dashboard

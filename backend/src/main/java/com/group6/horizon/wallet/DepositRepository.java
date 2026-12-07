@@ -9,9 +9,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 public interface DepositRepository extends JpaRepository<Deposit, UUID> {
   Optional<Deposit> findByUserIdAndIdempotencyKey(UUID userId, UUID idempotencyKey);
 
-  List<Deposit> findByStatusAndAlpacaTransferIdIsNotNull(Deposit.Status status);
+  List<Deposit> findBySettlementIn(Collection<Deposit.Settlement> settlements);
 
   boolean existsByUserIdAndStatus(UUID userId, Deposit.Status status);
-
-  boolean existsByUserIdAndStatusIn(UUID userId, Collection<Deposit.Status> statuses);
 }

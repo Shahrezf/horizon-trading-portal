@@ -15,9 +15,9 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
 /**
- * The Alpaca half of T11: open the brokerage account, link it to the Unit account over ACH, move
- * deposits in, and read cash. Each step saves what Alpaca returned before the next one starts, so a
- * retry after a failure resumes instead of opening a second account.
+ * The Alpaca half of T11: open the brokerage account, link it to the Unit account over ACH, and
+ * send the ACH transfers behind deposits. Each step saves what Alpaca returned before the next one
+ * starts, so a retry after a failure resumes instead of opening a second account.
  *
  * <p>Alpaca's error text is logged, never shown: the user gets 502 BROKER_ERROR and can retry.
  */
@@ -124,23 +124,21 @@ public class BrokerageService {
   }
 
   /**
-   * An incoming ACH deposit into the brokerage account. The deposit's idempotency key goes to
-   * Alpaca, so calling this again for the same deposit returns the original transfer.
+   * Starts the ACH transfer that stands in for a deposit's money reaching Alpaca. Not waited on:
+   * the user's cash is already credited in Horizon's ledger, and the settler follows the transfer.
+   * The deposit's idempotency key goes to Alpaca, so a repeat returns the original transfer.
    */
   public Transfer deposit(BrokerageAccount account, BigDecimal amount, UUID idempotencyKey) {
     return call(
-        () -> {
-          Transfer transfer =
-              alpaca.createAchDeposit(
-                  account.getAlpacaAccountId(),
-                  account.getAchRelationshipId(),
-                  amount,
-                  idempotencyKey);
-          return settle(account, transfer);
-        });
+        () ->
+            alpaca.createAchDeposit(
+                account.getAlpacaAccountId(),
+                account.getAchRelationshipId(),
+                amount,
+                idempotencyKey));
   }
 
-  /** Re-reads a transfer that was still settling, for a replayed PENDING deposit. */
+  /** Re-reads a transfer that is still clearing. Empty if Alpaca no longer lists it. */
   public Optional<Transfer> refreshTransfer(BrokerageAccount account, String transferId) {
     Optional<Transfer> transfer =
         call(() -> alpaca.findTransfer(account.getAlpacaAccountId(), transferId));
@@ -153,20 +151,6 @@ public class BrokerageService {
 
   public TradingAccount balances(BrokerageAccount account) {
     return call(() -> alpaca.getTradingAccount(account.getAlpacaAccountId()));
-  }
-
-  private Transfer settle(BrokerageAccount account, Transfer transfer) {
-    Transfer settled =
-        Polling.until(
-            transfer,
-            () -> alpaca.findTransfer(account.getAlpacaAccountId(), transfer.id()).orElse(transfer),
-            t -> t.complete() || t.failed(),
-            props.pollAttempts(),
-            props.pollInterval());
-    if (!settled.complete()) {
-      log.info("Alpaca transfer {} is {}", settled.id(), settled.status());
-    }
-    return settled;
   }
 
   private AlpacaClient.Account createOrRecover(UUID userId, String clientIp) {
