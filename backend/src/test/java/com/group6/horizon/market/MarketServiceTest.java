@@ -46,7 +46,8 @@ class MarketServiceTest {
           Duration.ofMinutes(10),
           Duration.ofSeconds(30),
           Duration.ofSeconds(5));
-  private final MarketService service = new MarketService(client, props, clock);
+  private final PriceSnapshotStore snapshots = mock(PriceSnapshotStore.class);
+  private final MarketService service = new MarketService(client, props, clock, snapshots);
 
   @Test
   void pricesAreFetchedOnceAndSharedWithinTheTtl() {
@@ -230,6 +231,57 @@ class MarketServiceTest {
     assertThat(series.freshness().source()).isEqualTo("mock");
     assertThat(series.candles()).hasSize(48);
     assertThat(series.candles().get(0).time()).isLessThan(series.candles().get(47).time());
+  }
+
+  @Test
+  void eachSuccessfulFetchIsSavedAsASnapshot() {
+    List<MarketRow> rows = List.of(btc("65012.34"));
+    when(client.markets(anyList())).thenReturn(rows);
+
+    service.listAssets();
+
+    verify(snapshots).save(rows, T0);
+  }
+
+  @Test
+  void withNothingCachedTheSavedSnapshotIsServedBeforeMockData() {
+    // TC026: e.g. CoinGecko is down right after a restart
+    when(client.markets(anyList())).thenThrow(new CoinGeckoException("429", null));
+    Instant savedAt = T0.minus(Duration.ofMinutes(5));
+    when(snapshots.load())
+        .thenReturn(
+            java.util.Optional.of(new PriceSnapshotStore.Saved(List.of(btc("64000.00")), savedAt)));
+
+    AssetList list = service.listAssets();
+
+    assertThat(list.assets()).hasSize(1);
+    assertThat(list.assets().get(0).price()).isEqualTo("64000.00");
+    assertThat(list.freshness().source()).isEqualTo("snapshot");
+    assertThat(list.freshness().asOf()).isEqualTo(savedAt);
+    assertThat(list.freshness().stale()).isFalse();
+  }
+
+  @Test
+  void anOldSnapshotIsStaleSoTradingStaysPaused() {
+    when(client.markets(anyList())).thenThrow(new CoinGeckoException("429", null));
+    when(snapshots.load())
+        .thenReturn(
+            java.util.Optional.of(
+                new PriceSnapshotStore.Saved(
+                    List.of(btc("64000.00")), T0.minus(Duration.ofHours(3)))));
+
+    TradeQuote quote = service.tradeQuote("BTC");
+
+    assertThat(quote.freshness().source()).isEqualTo("snapshot");
+    assertThat(quote.freshness().stale()).isTrue();
+  }
+
+  @Test
+  void anUnreadableSnapshotFallsBackToMockData() {
+    when(client.markets(anyList())).thenThrow(new CoinGeckoException("429", null));
+    when(snapshots.load()).thenThrow(new IllegalStateException("database down"));
+
+    assertThat(service.listAssets().freshness().source()).isEqualTo("mock");
   }
 
   @Test
