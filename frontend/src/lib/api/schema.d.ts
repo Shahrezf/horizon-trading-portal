@@ -243,9 +243,9 @@ export interface paths {
         put?: never;
         /**
          * Move practice money from the Unit account into the Alpaca wallet (TC008, TC009)
-         * @description Sends a sandbox ACH payment out of the user's Unit account and records a
-         *     matching incoming ACH transfer on the Alpaca account. Both provider calls
-         *     carry an idempotency key derived from `Idempotency-Key`, so a retry never
+         * @description Sends a sandbox ACH payment out of the user's Unit account, then credits the
+         *     Alpaca wallet with a cash journal (JNLC) from the firm account, which the sandbox
+         *     executes at once. Both provider calls carry `Idempotency-Key`, so a retry never
          *     moves money twice.
          */
         post: operations["fundWallet"];
@@ -519,9 +519,9 @@ export interface components {
         OnboardingStatus: {
             bankLinked: boolean;
             /**
-             * @description True once a deposit is PENDING or COMPLETED. A deposit still clearing counts, because
-             *     Alpaca's sandbox can take hours or business days to settle ACH. A deposit that fails
-             *     stops counting, so the user is sent back to fund again.
+             * @description True once a deposit is PENDING or COMPLETED. Deposits usually complete at once; a
+             *     large one can wait for Alpaca's end-of-day processing and still counts. A deposit
+             *     that fails stops counting, so the user is sent back to fund again.
              */
             walletFunded: boolean;
             /** @description True while a deposit is still clearing. The dashboard shows "on its way" until it settles. */
@@ -544,10 +544,10 @@ export interface components {
             /** @description Available balance of the Unit sandbox checking account */
             bankBalance: components["schemas"]["Money"];
             /**
-             * @description ACTIVE once both accounts are open and the ACH link is approved. Alpaca's sandbox
-             *     takes about 2 minutes to approve the ACH link, so a new link is usually PENDING
-             *     first. The backend keeps checking in the background; poll this endpoint or
-             *     /auth/me (onboarding.bankLinked) until it is ACTIVE.
+             * @description ACTIVE once both accounts are open, usually within seconds. PENDING while Alpaca
+             *     is still approving the brokerage account; the backend keeps checking in the
+             *     background, so poll this endpoint or /auth/me (onboarding.bankLinked) until it is
+             *     ACTIVE.
              *     FAILED means a provider failed part way (or a link was left PENDING with nothing
              *     able to finish it). POST /bank/accounts again: it resumes from the last completed step.
              * @enum {string}
@@ -575,10 +575,10 @@ export interface components {
             linkedAccountId: string;
             amount: components["schemas"]["Money"];
             /**
-             * @description COMPLETED once Alpaca reports the transfer settled. In the sandbox the money
-             *     leaves the Unit account at once, but Alpaca clears ACH in batches, so a deposit
-             *     usually stays PENDING for several minutes. The backend keeps checking in the
-             *     background; poll /wallet or /auth/me (onboarding.depositPending) until it is done.
+             * @description COMPLETED once Alpaca's journal has executed, normally in the same request. A
+             *     journal over the firm's limit stays PENDING until Alpaca's end-of-day processing;
+             *     the backend keeps checking in the background, so poll /wallet or /auth/me
+             *     (onboarding.depositPending) until it is done.
              * @enum {string}
              */
             status: "PENDING" | "COMPLETED" | "FAILED";

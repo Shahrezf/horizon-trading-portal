@@ -7,6 +7,12 @@ import {
   type ChartConfig,
 } from "@/components/ui/chart";
 import type { Portfolio } from "@/lib/api/client";
+
+/** The parts of a portfolio the chart needs, so a cash-only wallet fits too. */
+export type PortfolioValue = Pick<
+  Portfolio,
+  "holdings" | "cashBalance" | "holdingsValue" | "totalValue"
+>;
 import { toChartNumber } from "@/lib/api/market";
 import { formatMoney } from "@/lib/format";
 
@@ -19,7 +25,7 @@ const COLORS = [
 ];
 
 /** Donut of holdings and cash by value, with a legend that states each share. */
-export function AllocationChart({ portfolio }: { portfolio: Portfolio }) {
+export function AllocationChart({ portfolio }: { portfolio: PortfolioValue }) {
   const slices = [
     ...portfolio.holdings.map((h) => ({ name: h.symbol, value: h.value })),
     { name: "Cash", value: portfolio.cashBalance },

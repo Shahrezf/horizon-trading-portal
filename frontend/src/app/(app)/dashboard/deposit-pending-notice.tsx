@@ -9,8 +9,8 @@ import { useApi } from "@/lib/api/use-api";
 const POLL_MS = 60_000;
 
 /**
- * Shown while the onboarding deposit is still clearing (FR-03). Alpaca's sandbox
- * settles ACH in batches, which can take hours, so the user can explore meanwhile.
+ * Shown while the onboarding deposit is still clearing (FR-03). Deposits over the
+ * sandbox's instant journal limit wait for Alpaca's end-of-day processing.
  */
 export function DepositPendingNotice() {
   const user = useCurrentUser();
@@ -34,8 +34,8 @@ export function DepositPendingNotice() {
           Your practice deposit is on its way.
         </span>{" "}
         <span className="text-muted-foreground">
-          Alpaca&apos;s sandbox clears bank transfers in batches, so it can take
-          a few hours or until the next business day to reach your wallet.
+          Large deposits finish in Alpaca&apos;s end-of-day processing, so it
+          can take until the next business day to reach your wallet.
         </span>
       </p>
     </div>

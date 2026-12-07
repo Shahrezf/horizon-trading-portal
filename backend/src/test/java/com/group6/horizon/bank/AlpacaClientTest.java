@@ -27,6 +27,7 @@ class AlpacaClientTest {
 
   private static final String BASE = "http://localhost:9999";
   private static final String ACCOUNT = "b9b19618-22dd-4e80-8432-fc9e1ba0b27d";
+  private static final String FIRM = "8f8d7c2e-1b0a-4c3d-9e8f-7a6b5c4d3e2f";
 
   private MockRestServiceServer server;
   private AlpacaClient client;
@@ -34,7 +35,7 @@ class AlpacaClientTest {
   @BeforeEach
   void setUp() {
     AlpacaProperties props =
-        new AlpacaProperties(BASE, "key", "secret", Duration.ofSeconds(5), 0, Duration.ZERO);
+        new AlpacaProperties(BASE, "key", "secret", FIRM, Duration.ofSeconds(5), 0, Duration.ZERO);
     RestClient.Builder builder = AlpacaClient.configure(RestClient.builder(), props);
     server = MockRestServiceServer.bindTo(builder).build();
     client = new AlpacaClient(builder.build(), new ObjectMapper(), true);
@@ -96,6 +97,41 @@ class AlpacaClientTest {
     assertThat(transfer.id()).isEqualTo("tr-1");
     assertThat(transfer.complete()).isFalse();
     assertThat(transfer.amount()).isEqualByComparingTo("500");
+  }
+
+  @Test
+  void cashJournalGoesFromTheFirmAccountWithTheIdempotencyKey() {
+    UUID key = UUID.randomUUID();
+    server
+        .expect(requestTo(BASE + "/v1/journals"))
+        .andExpect(method(HttpMethod.POST))
+        .andExpect(header("Idempotency-Key", key.toString()))
+        .andExpect(jsonPath("$.entry_type").value("JNLC"))
+        .andExpect(jsonPath("$.from_account").value(FIRM))
+        .andExpect(jsonPath("$.to_account").value(ACCOUNT))
+        .andExpect(jsonPath("$.amount").value("500.00"))
+        .andRespond(
+            withSuccess(
+                """
+                {"id":"jnl-1","entry_type":"JNLC","status":"executed","net_amount":"500"}
+                """,
+                MediaType.APPLICATION_JSON));
+
+    AlpacaClient.Journal journal =
+        client.createCashJournal(FIRM, ACCOUNT, new BigDecimal("500"), key);
+
+    server.verify();
+    assertThat(journal.id()).isEqualTo("jnl-1");
+    assertThat(journal.complete()).isTrue();
+    assertThat(journal.amount()).isEqualByComparingTo("500");
+  }
+
+  @Test
+  void journalStatusesMapToDoneFailedOrWaiting() {
+    assertThat(new AlpacaClient.Journal("j", "activity_created", null).complete()).isTrue();
+    assertThat(new AlpacaClient.Journal("j", "refused", null).failed()).isTrue();
+    AlpacaClient.Journal pending = new AlpacaClient.Journal("j", "pending", null);
+    assertThat(pending.complete() || pending.failed()).isFalse();
   }
 
   @Test
@@ -171,6 +207,7 @@ class AlpacaClientTest {
                     "https://broker-api.alpaca.markets",
                     "k",
                     "s",
+                    FIRM,
                     Duration.ofSeconds(5),
                     0,
                     Duration.ZERO))

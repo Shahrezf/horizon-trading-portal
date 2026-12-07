@@ -2,10 +2,9 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { ArrowRightIcon } from "lucide-react";
+import { ArrowRightIcon, CoinsIcon, LineChartIcon } from "lucide-react";
 import { useCurrentUser } from "@/components/session-provider";
 import { PageHeader } from "@/components/page-header";
-import { SampleDataBadge } from "@/components/sample-data-badge";
 import { ChangePill, trendColor } from "@/components/market/change-pill";
 import { CoinIcon } from "@/components/market/coin-icon";
 import { FreshnessBadge } from "@/components/market/freshness-badge";
@@ -13,9 +12,10 @@ import { LoadError } from "@/components/market/load-error";
 import { PriceChart, rangeChange } from "@/components/market/price-chart";
 import { RangeSwitcher } from "@/components/market/range-switcher";
 import { Sparkline } from "@/components/market/sparkline";
-import { AllocationChart } from "@/components/portfolio/allocation-chart";
-import { HoldingsTable } from "@/components/portfolio/holdings-table";
-import { PerformanceChart } from "@/components/portfolio/performance-chart";
+import {
+  AllocationChart,
+  type PortfolioValue,
+} from "@/components/portfolio/allocation-chart";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -27,6 +27,7 @@ import {
 } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import type { Wallet } from "@/lib/api/client";
 import {
   toChartNumber,
   useMarketAssets,
@@ -40,7 +41,7 @@ import {
   formatPrice,
   isNegative,
 } from "@/lib/format";
-import { SAMPLE_HISTORY, SAMPLE_PORTFOLIO } from "@/lib/sample-portfolio";
+import { useApi } from "@/lib/api/use-api";
 import { cn } from "@/lib/utils";
 import { DepositPendingNotice } from "./deposit-pending-notice";
 
@@ -56,10 +57,11 @@ export function DashboardView() {
   const user = useCurrentUser();
   const market = useMarketAssets();
   const assets = market.data?.assets;
-  const images = Object.fromEntries(
-    (assets ?? []).map((a) => [a.symbol, a.imageUrl]),
-  );
   const firstName = user.displayName.split(" ")[0];
+  // Real practice cash from the Alpaca sandbox (FR-03). There are no coins to hold
+  // until trading lands (T13), so the portfolio is the wallet's cash alone.
+  const wallet = useApi<Wallet>("/wallet", { refreshMs: WALLET_REFRESH_MS });
+  const portfolio = wallet.data ? cashOnly(wallet.data) : undefined;
 
   return (
     <div className="flex flex-col gap-6">
@@ -78,7 +80,7 @@ export function DashboardView() {
 
       <DepositPendingNotice />
 
-      <KpiRow assets={assets} />
+      <KpiRow assets={assets} portfolio={portfolio} />
 
       <div className="grid gap-4 lg:grid-cols-3">
         <MarketChartCard assets={assets} />
@@ -93,82 +95,122 @@ export function DashboardView() {
         <Card className="lg:col-span-2">
           <CardHeader>
             <CardTitle>Portfolio performance</CardTitle>
-            <CardDescription>Total value, last 30 days</CardDescription>
-            <CardAction>
-              <SampleDataBadge />
-            </CardAction>
+            <CardDescription>Total value over time</CardDescription>
           </CardHeader>
           <CardContent>
-            <PerformanceChart points={SAMPLE_HISTORY} />
+            <EmptyState
+              icon={<LineChartIcon aria-hidden className="size-5" />}
+              title="Your history starts with your first trade"
+              description="Once you buy a coin, this chart tracks your portfolio's value day by day."
+            />
           </CardContent>
         </Card>
         <Card>
           <CardHeader>
             <CardTitle>Allocation</CardTitle>
             <CardDescription>Share of portfolio value</CardDescription>
-            <CardAction>
-              <SampleDataBadge />
-            </CardAction>
           </CardHeader>
           <CardContent>
-            <AllocationChart portfolio={SAMPLE_PORTFOLIO} />
+            {portfolio ? (
+              <AllocationChart portfolio={portfolio} />
+            ) : wallet.error ? (
+              <LoadError
+                error={wallet.error}
+                onRetry={wallet.reload}
+                what="your wallet"
+              />
+            ) : (
+              <Skeleton className="h-48 rounded-xl" />
+            )}
           </CardContent>
         </Card>
       </div>
 
-      <Card className="gap-0 pb-0">
-        <CardHeader className="pb-4">
+      <Card>
+        <CardHeader>
           <CardTitle>Holdings</CardTitle>
           <CardDescription>Valued at current prices (FR-04)</CardDescription>
-          <CardAction>
-            <SampleDataBadge />
-          </CardAction>
         </CardHeader>
-        <HoldingsTable holdings={SAMPLE_PORTFOLIO.holdings} images={images} />
+        <CardContent>
+          <EmptyState
+            icon={<CoinsIcon aria-hidden className="size-5" />}
+            title="No coins yet"
+            description="Your practice cash is ready. Browse the markets to pick your first coin; buying opens up soon."
+            action={
+              <Button asChild size="sm" variant="outline">
+                <Link href="/markets">Browse markets</Link>
+              </Button>
+            }
+          />
+        </CardContent>
       </Card>
     </div>
   );
 }
 
-function KpiRow({ assets }: { assets: AssetQuote[] | undefined }) {
-  const first = SAMPLE_HISTORY[0].value;
-  const last = SAMPLE_HISTORY[SAMPLE_HISTORY.length - 1].value;
-  const monthChange = (
-    ((toChartNumber(last) - toChartNumber(first)) / toChartNumber(first)) *
-    100
-  ).toFixed(4);
+/** The wallet is polled slowly; it only changes when a deposit settles. */
+const WALLET_REFRESH_MS = 60_000;
+
+function cashOnly(wallet: Wallet): PortfolioValue {
+  return {
+    cashBalance: wallet.cashBalance,
+    holdingsValue: "0.00",
+    totalValue: wallet.cashBalance,
+    holdings: [],
+  };
+}
+
+function EmptyState({
+  icon,
+  title,
+  description,
+  action,
+}: {
+  icon: React.ReactNode;
+  title: string;
+  description: string;
+  action?: React.ReactNode;
+}) {
+  return (
+    <div className="flex flex-col items-center gap-2 py-10 text-center">
+      <span className="flex size-10 items-center justify-center rounded-full bg-muted text-muted-foreground">
+        {icon}
+      </span>
+      <p className="text-sm font-medium">{title}</p>
+      <p className="max-w-sm text-sm text-muted-foreground">{description}</p>
+      {action && <div className="mt-2">{action}</div>}
+    </div>
+  );
+}
+
+function KpiRow({
+  assets,
+  portfolio,
+}: {
+  assets: AssetQuote[] | undefined;
+  portfolio: PortfolioValue | undefined;
+}) {
   const btc = assets?.find((a) => a.symbol === "BTC");
+  const money = (v: string | undefined) => (v ? formatMoney(v) : undefined);
 
   return (
     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
       <Kpi
         label="Portfolio value"
-        value={formatMoney(SAMPLE_PORTFOLIO.totalValue)}
-        sample
-        footer={
-          <span className={cn("figure", trendColor(monthChange))}>
-            {formatPercent(monthChange)}{" "}
-            <span className="text-muted-foreground">past 30 days</span>
-          </span>
-        }
+        value={money(portfolio?.totalValue)}
+        footer={<span className="text-muted-foreground">Cash plus coins</span>}
       />
       <Kpi
         label="Cash balance"
-        value={formatMoney(SAMPLE_PORTFOLIO.cashBalance)}
-        sample
+        value={money(portfolio?.cashBalance)}
         footer={
           <span className="text-muted-foreground">Available to trade</span>
         }
       />
       <Kpi
         label="Holdings value"
-        value={formatMoney(SAMPLE_PORTFOLIO.holdingsValue)}
-        sample
-        footer={
-          <span className="text-muted-foreground">
-            {SAMPLE_PORTFOLIO.holdings.length} assets
-          </span>
-        }
+        value={money(portfolio?.holdingsValue)}
+        footer={<span className="text-muted-foreground">No coins yet</span>}
       />
       {btc ? (
         <Card
@@ -205,24 +247,22 @@ function Kpi({
   label,
   value,
   footer,
-  sample,
 }: {
   label: string;
-  value: string;
+  /** Undefined while the wallet loads. */
+  value: string | undefined;
   footer: React.ReactNode;
-  sample?: boolean;
 }) {
   return (
     <Card size="sm" className="px-4">
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-xs font-medium text-muted-foreground">
-          {label}
-        </span>
-        {sample && <SampleDataBadge />}
-      </div>
-      <div className="figure text-2xl font-semibold tracking-tight">
-        {value}
-      </div>
+      <span className="text-xs font-medium text-muted-foreground">{label}</span>
+      {value ? (
+        <div className="figure text-2xl font-semibold tracking-tight">
+          {value}
+        </div>
+      ) : (
+        <Skeleton className="h-8 w-32" />
+      )}
       <div className="text-xs">{footer}</div>
     </Card>
   );

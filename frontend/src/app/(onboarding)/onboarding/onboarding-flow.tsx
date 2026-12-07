@@ -40,9 +40,9 @@ import { cn } from "@/lib/utils";
 const STEPS = ["Link bank", "Fund wallet", "Done"] as const;
 type Step = 0 | 1 | 2;
 
-/** Alpaca approves the ACH link in about 2 minutes; the backend checks every 60 s. */
+/** Alpaca opens the account within seconds; the backend also checks every 60 s. */
 const LINK_POLL_MS = 5_000;
-/** Well past Alpaca's ~2 minutes: offer a retry, which resumes from the last step. */
+/** Well past a normal link: offer a retry, which resumes from the last step. */
 const LINK_SLOW_MS = 5 * 60_000;
 
 /** The Unit sandbox account starts with $10,000.00 (application.yml). */
@@ -243,7 +243,7 @@ function LinkBankStep({
               <span className="text-muted-foreground">
                 {slow
                   ? "This is taking longer than usual. Try again to pick up where it stopped."
-                  : "Alpaca’s sandbox takes about 2 minutes to approve the bank link. This page moves on by itself, and it keeps going if you leave."}
+                  : "This usually takes a few seconds. This page moves on by itself, and it keeps going if you leave."}
               </span>
             </p>
           </div>
@@ -478,9 +478,9 @@ function DoneStep({
           >
             <ClockIcon aria-hidden className="mt-0.5 size-4 shrink-0" />
             <p className="text-muted-foreground">
-              Alpaca&apos;s sandbox clears bank transfers in batches, so this
-              can take a few hours or until the next business day. You can look
-              around in the meantime.
+              Large deposits go over the sandbox&apos;s instant limit, so they
+              finish in Alpaca&apos;s end-of-day processing. You can look around
+              in the meantime.
             </p>
           </div>
         </CardContent>

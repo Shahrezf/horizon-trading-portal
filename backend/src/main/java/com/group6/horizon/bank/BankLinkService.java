@@ -28,7 +28,8 @@ import org.springframework.stereotype.Service;
  *   <li>Unit checking account
  *   <li>Unit starting balance (sandbox simulation)
  *   <li>Alpaca brokerage account with crypto ({@link BrokerageService})
- *   <li>Alpaca ACH relationship to the Unit account
+ *   <li>Alpaca ACH relationship to the Unit account (best effort: deposits are journaled, so the
+ *       link is ACTIVE as soon as the Alpaca account is)
  * </ol>
  *
  * Each step saves its provider id before the next starts. A failure leaves the link PENDING and a
@@ -120,9 +121,9 @@ public class BankLinkService {
   }
 
   /**
-   * Re-checks links waiting on Alpaca (account approval, ACH approval: about 2 minutes in the
-   * sandbox), so a link finishes without the user calling POST again. Only links whose Alpaca
-   * account already exists: opening one needs the user's request (agreement IP).
+   * Re-checks links waiting on Alpaca to approve the account, so a link finishes without the user
+   * calling POST again. Only links whose Alpaca account already exists: opening one needs the
+   * user's request (agreement IP).
    */
   public void settlePending() {
     for (BankAccount pending : banks.findByStatus(BankAccount.Status.PENDING)) {
@@ -153,11 +154,18 @@ public class BankLinkService {
     DepositAccount unitAccount = openUnitAccount(bank, userId);
 
     BrokerageAccount broker = brokerage.open(userId, clientIp);
-    if (broker.active()) {
-      broker = brokerage.linkAch(broker, unitAccount.accountNumber(), unitAccount.routingNumber());
+    if (broker.active() && !broker.achApproved()) {
+      // Kept as the record that the two accounts belong together, but deposits are journaled
+      // from the firm account, so the link does not wait ~2 minutes for ACH approval or fail on it
+      try {
+        broker =
+            brokerage.linkAch(broker, unitAccount.accountNumber(), unitAccount.routingNumber());
+      } catch (ApiException e) {
+        log.warn("ACH relationship for {} not created: {}", userId, e.getCode());
+      }
     }
 
-    if (broker.active() && broker.achApproved()) {
+    if (broker.active()) {
       bank.setStatus(BankAccount.Status.ACTIVE);
       bank = banks.save(bank);
       audit.record(

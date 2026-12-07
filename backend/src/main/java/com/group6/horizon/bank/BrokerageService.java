@@ -2,6 +2,7 @@ package com.group6.horizon.bank;
 
 import com.group6.horizon.bank.AlpacaClient.AchRelationship;
 import com.group6.horizon.bank.AlpacaClient.AlpacaException;
+import com.group6.horizon.bank.AlpacaClient.Journal;
 import com.group6.horizon.bank.AlpacaClient.TradingAccount;
 import com.group6.horizon.bank.AlpacaClient.Transfer;
 import com.group6.horizon.common.ApiException;
@@ -15,9 +16,10 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
 /**
- * The Alpaca half of T11: open the brokerage account, link it to the Unit account over ACH, move
- * deposits in, and read cash. Each step saves what Alpaca returned before the next one starts, so a
- * retry after a failure resumes instead of opening a second account.
+ * The Alpaca half of T11: open the brokerage account, link it to the Unit account over ACH, credit
+ * deposits by cash journal from the firm account, and read cash. Each step saves what Alpaca
+ * returned before the next one starts, so a retry after a failure resumes instead of opening a
+ * second account.
  *
  * <p>Alpaca's error text is logged, never shown: the user gets 502 BROKER_ERROR and can retry.
  */
@@ -124,49 +126,65 @@ public class BrokerageService {
   }
 
   /**
-   * An incoming ACH deposit into the brokerage account. The deposit's idempotency key goes to
-   * Alpaca, so calling this again for the same deposit returns the original transfer.
+   * Credits the wallet with a cash journal (JNLC) from the firm account, so the money can be traded
+   * at once instead of waiting hours for ACH to clear. The deposit's idempotency key goes to
+   * Alpaca, so calling this again for the same deposit returns the original journal. Returned as a
+   * {@link Transfer} with ACH-style status (COMPLETE, REJECTED or QUEUED) so callers handle both
+   * alike.
    */
   public Transfer deposit(BrokerageAccount account, BigDecimal amount, UUID idempotencyKey) {
     return call(
         () -> {
-          Transfer transfer =
-              alpaca.createAchDeposit(
-                  account.getAlpacaAccountId(),
-                  account.getAchRelationshipId(),
-                  amount,
-                  idempotencyKey);
-          return settle(account, transfer);
+          if (!props.firmAccountConfigured()) {
+            throw new AlpacaException(0, "ALPACA_FIRM_ACCOUNT_ID is not configured", null);
+          }
+          Journal journal =
+              alpaca.createCashJournal(
+                  props.firmAccountId(), account.getAlpacaAccountId(), amount, idempotencyKey);
+          Journal settled =
+              Polling.until(
+                  journal,
+                  () -> alpaca.getJournal(journal.id()),
+                  j -> j.complete() || j.failed(),
+                  props.pollAttempts(),
+                  props.pollInterval());
+          return asTransfer(settled);
         });
   }
 
-  /** Re-reads a transfer that was still settling, for a replayed PENDING deposit. */
+  /**
+   * Re-reads a deposit that was still settling. Deposits are journals now; a deposit made before
+   * the switch holds an ACH transfer id, which Alpaca's journal lookup does not know (404), so it
+   * is looked up as an incoming ACH transfer instead.
+   */
   public Optional<Transfer> refreshTransfer(BrokerageAccount account, String transferId) {
     Optional<Transfer> transfer =
-        call(() -> alpaca.findTransfer(account.getAlpacaAccountId(), transferId));
+        call(
+            () -> {
+              try {
+                return Optional.of(asTransfer(alpaca.getJournal(transferId)));
+              } catch (AlpacaException e) {
+                if (e.httpStatus() != 404 && e.httpStatus() != 422) {
+                  throw e;
+                }
+                return alpaca.findTransfer(account.getAlpacaAccountId(), transferId);
+              }
+            });
     log.info(
-        "Alpaca transfer {} is {}",
-        transferId,
-        transfer.map(Transfer::status).orElse("not listed"));
+        "Alpaca deposit {} is {}", transferId, transfer.map(Transfer::status).orElse("not listed"));
     return transfer;
+  }
+
+  private static Transfer asTransfer(Journal journal) {
+    if (!journal.complete()) {
+      log.info("Alpaca journal {} is {}", journal.id(), journal.status());
+    }
+    String status = journal.complete() ? "COMPLETE" : journal.failed() ? "REJECTED" : "QUEUED";
+    return new Transfer(journal.id(), status, journal.amount());
   }
 
   public TradingAccount balances(BrokerageAccount account) {
     return call(() -> alpaca.getTradingAccount(account.getAlpacaAccountId()));
-  }
-
-  private Transfer settle(BrokerageAccount account, Transfer transfer) {
-    Transfer settled =
-        Polling.until(
-            transfer,
-            () -> alpaca.findTransfer(account.getAlpacaAccountId(), transfer.id()).orElse(transfer),
-            t -> t.complete() || t.failed(),
-            props.pollAttempts(),
-            props.pollInterval());
-    if (!settled.complete()) {
-      log.info("Alpaca transfer {} is {}", settled.id(), settled.status());
-    }
-    return settled;
   }
 
   private AlpacaClient.Account createOrRecover(UUID userId, String clientIp) {

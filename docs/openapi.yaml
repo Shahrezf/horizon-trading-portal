@@ -57,9 +57,10 @@ info:
     ## Bank and brokerage sandboxes (FR-02, FR-03, NFR-04)
     Two sandbox providers stand in for real money; nothing here can move real funds.
     **Unit** holds the user's sandbox checking account. **Alpaca** (Broker API sandbox)
-    holds the brokerage account that trades run against. The backend opens both, links
-    them over ACH, and moves practice money from Unit to Alpaca when the wallet is
-    funded. Provider credentials and full account numbers never reach the browser.
+    holds the brokerage account that trades run against. The backend opens both and
+    links them. Funding debits the Unit account and credits the Alpaca wallet at once
+    with a cash journal from the firm account, so the money can be traded straight away.
+    Provider credentials and full account numbers never reach the browser.
 servers:
   - url: /
     description: Same origin. The Next.js rewrite forwards /api/* to Spring Boot.
@@ -70,7 +71,7 @@ tags:
   - name: bank
     description: Unit sandbox bank account linked to an Alpaca sandbox brokerage account (FR-02, NFR-04)
   - name: wallet
-    description: Practice wallet funding, Unit to Alpaca over sandbox ACH (FR-03)
+    description: Practice wallet funding, Unit debit plus an instant Alpaca cash journal (FR-03)
   - name: market
     description: Live crypto prices and charts with fallback (FR-05, NFR-05)
   - name: trades
@@ -354,9 +355,9 @@ paths:
       operationId: fundWallet
       summary: Move practice money from the Unit account into the Alpaca wallet (TC008, TC009)
       description: |
-        Sends a sandbox ACH payment out of the user's Unit account and records a
-        matching incoming ACH transfer on the Alpaca account. Both provider calls
-        carry an idempotency key derived from `Idempotency-Key`, so a retry never
+        Sends a sandbox ACH payment out of the user's Unit account, then credits the
+        Alpaca wallet with a cash journal (JNLC) from the firm account, which the sandbox
+        executes at once. Both provider calls carry `Idempotency-Key`, so a retry never
         moves money twice.
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
@@ -841,9 +842,9 @@ components:
         walletFunded:
           type: boolean
           description: |
-            True once a deposit is PENDING or COMPLETED. A deposit still clearing counts, because
-            Alpaca's sandbox can take hours or business days to settle ACH. A deposit that fails
-            stops counting, so the user is sent back to fund again.
+            True once a deposit is PENDING or COMPLETED. Deposits usually complete at once; a
+            large one can wait for Alpaca's end-of-day processing and still counts. A deposit
+            that fails stops counting, so the user is sent back to fund again.
         depositPending:
           type: boolean
           description: True while a deposit is still clearing. The dashboard shows "on its way" until it settles.
@@ -871,10 +872,10 @@ components:
           type: string
           enum: [PENDING, ACTIVE, FAILED]
           description: |
-            ACTIVE once both accounts are open and the ACH link is approved. Alpaca's sandbox
-            takes about 2 minutes to approve the ACH link, so a new link is usually PENDING
-            first. The backend keeps checking in the background; poll this endpoint or
-            /auth/me (onboarding.bankLinked) until it is ACTIVE.
+            ACTIVE once both accounts are open, usually within seconds. PENDING while Alpaca
+            is still approving the brokerage account; the backend keeps checking in the
+            background, so poll this endpoint or /auth/me (onboarding.bankLinked) until it is
+            ACTIVE.
             FAILED means a provider failed part way (or a link was left PENDING with nothing
             able to finish it). POST /bank/accounts again: it resumes from the last completed step.
         linkedAt: { type: string, format: date-time }
@@ -912,10 +913,10 @@ components:
           type: string
           enum: [PENDING, COMPLETED, FAILED]
           description: |
-            COMPLETED once Alpaca reports the transfer settled. In the sandbox the money
-            leaves the Unit account at once, but Alpaca clears ACH in batches, so a deposit
-            usually stays PENDING for several minutes. The backend keeps checking in the
-            background; poll /wallet or /auth/me (onboarding.depositPending) until it is done.
+            COMPLETED once Alpaca's journal has executed, normally in the same request. A
+            journal over the firm's limit stays PENDING until Alpaca's end-of-day processing;
+            the backend keeps checking in the background, so poll /wallet or /auth/me
+            (onboarding.depositPending) until it is done.
         cashBalance:
           allOf:
             - $ref: "#/components/schemas/Money"

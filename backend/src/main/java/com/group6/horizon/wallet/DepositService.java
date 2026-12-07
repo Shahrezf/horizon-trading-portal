@@ -26,8 +26,10 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
 /**
- * Funds the practice wallet (FR-03, TC008, TC009): ACH out of the user's Unit account, then an
- * incoming ACH transfer on their Alpaca account.
+ * Funds the practice wallet (FR-03, TC008, TC009): ACH out of the user's Unit account, then a cash
+ * journal (JNLC) from the firm account into their Alpaca account, which the sandbox executes at
+ * once so the money can be traded straight away. (The two sandboxes are not connected, so the Unit
+ * payment never actually reaches Alpaca; the journal stands in for its arrival.)
  *
  * <p>The client's Idempotency-Key is the deposit's identity. The same key and body return the
  * original deposit (200), the same key with another body is refused (409). The key also goes to
@@ -91,7 +93,7 @@ public class DepositService {
     BrokerageAccount broker =
         brokerage
             .find(userId)
-            .filter(b -> b.active() && b.achApproved())
+            .filter(BrokerageAccount::active)
             .orElseThrow(DepositService::noAccount);
 
     Deposit deposit = existing;
