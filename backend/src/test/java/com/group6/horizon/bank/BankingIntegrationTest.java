@@ -269,6 +269,25 @@ class BankingIntegrationTest {
     mvc.perform(get("/api/v1/wallet")).andExpect(status().isUnauthorized());
   }
 
+  @Test
+  void linkingAndFundingNeedTheCsrfToken() throws Exception {
+    // NFR-02: a signed-in POST without X-XSRF-TOKEN is refused, and nothing is opened
+    Cookie user = signUp("ada@example.com");
+    mvc.perform(post("/api/v1/bank/accounts").cookie(user))
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.code").value("CSRF_INVALID"));
+    mvc.perform(
+            post("/api/v1/wallet/deposits")
+                .cookie(user)
+                .header("Idempotency-Key", UUID.randomUUID().toString())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"linkedAccountId\":\"" + UUID.randomUUID() + "\",\"amount\":\"5.00\"}"))
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.code").value("CSRF_INVALID"));
+    verify(unit, never()).createApplication(any());
+    verify(unit, never()).sendAch(any(), any(), any(), any());
+  }
+
   // ---------------------------------------------------------------- funding
 
   @Test
