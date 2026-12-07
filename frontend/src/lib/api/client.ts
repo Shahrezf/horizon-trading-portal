@@ -6,7 +6,13 @@
  * - State-changing requests carry the CSRF token in X-XSRF-TOKEN (NFR-02).
  * - 401 tries POST /auth/refresh once, retries the request, and otherwise sends
  *   the user to /login (NFR-03, TC003).
- * - A non-JSON response (e.g. Render's cold-start page) becomes a friendly error.
+ * - Cold starts (issue #98): Render's free plan sleeps and takes about 2 minutes to
+ *   wake, and Vercel's proxy answers 502/504 after 120 s. Reads (GET) wait and
+ *   retry until the backend answers. Writes are never resent, since the first one
+ *   may have reached the server; they fail with a "waking up" message instead.
+ *   While any call is slow or waiting, {@link subscribeServerWaking} reports it so
+ *   the page can explain the wait.
+ * - A non-JSON response becomes a friendly error.
  */
 import type { components } from "./schema";
 
@@ -61,7 +67,13 @@ function readCookie(name: string): string | undefined {
 async function ensureCsrfToken(): Promise<string | undefined> {
   let token = readCookie(CSRF_COOKIE);
   if (!token) {
-    await fetch("/api/v1/auth/csrf", { credentials: "same-origin" });
+    // A GET, so it waits out a cold start; a write sent without the token would
+    // only be refused as a CSRF failure.
+    await fetchWakingBackend(
+      "/api/v1/auth/csrf",
+      { credentials: "same-origin" },
+      true,
+    );
     token = readCookie(CSRF_COOKIE);
   }
   return token;
@@ -92,6 +104,76 @@ function refreshSession(): Promise<boolean> {
   return refreshInFlight;
 }
 
+// ---- Cold-start handling (#98) ----
+
+/** Vercel gives up after 120 s and Render needs about 2 min, so allow two tries. */
+const WAKE_TIMEOUT_MS = 240_000;
+/** A call slower than this shows the "waking up" notice. */
+const SLOW_CALL_MS = 8_000;
+const RETRY_DELAYS_MS = [2_000, 4_000, 8_000, 10_000];
+
+const WAKING_MESSAGE =
+  "The practice server is waking up. Wait a minute, then try again.";
+
+let slowCalls = 0;
+const wakingListeners = new Set<() => void>();
+
+function setSlowCalls(delta: number) {
+  slowCalls += delta;
+  wakingListeners.forEach((listener) => listener());
+}
+
+/** For useSyncExternalStore: true while any API call is slow or retrying. */
+export function subscribeServerWaking(listener: () => void): () => void {
+  wakingListeners.add(listener);
+  return () => wakingListeners.delete(listener);
+}
+
+export function isServerWaking(): boolean {
+  return slowCalls > 0;
+}
+
+/**
+ * The backend always answers JSON (or 204). Anything else is a proxy's error page,
+ * which means the backend is asleep or starting. A JSON 502 is the backend's own
+ * BROKER_ERROR and is not a cold start.
+ */
+function isColdStartResponse(res: Response): boolean {
+  if (res.status === 204) return false;
+  const contentType = res.headers.get("content-type") ?? "";
+  return !/application\/(problem\+)?json/.test(contentType);
+}
+
+function sleep(ms: number) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/**
+ * Sends the request. A GET that hits a sleeping backend (gateway error, HTML page
+ * or network failure) is retried until it answers or WAKE_TIMEOUT_MS passes.
+ * Other methods are sent once.
+ */
+async function fetchWakingBackend(
+  url: string,
+  init: RequestInit,
+  retry: boolean,
+): Promise<Response> {
+  const deadline = Date.now() + WAKE_TIMEOUT_MS;
+  for (let attempt = 0; ; attempt++) {
+    let res: Response | undefined;
+    try {
+      res = await fetch(url, init);
+    } catch (e) {
+      if (init.signal?.aborted || !retry || Date.now() >= deadline) throw e;
+    }
+    if (res && (!retry || !isColdStartResponse(res))) return res;
+    if (Date.now() >= deadline) {
+      throw new ApiError(503, WAKING_MESSAGE);
+    }
+    await sleep(RETRY_DELAYS_MS[Math.min(attempt, RETRY_DELAYS_MS.length - 1)]);
+  }
+}
+
 /** Full navigation so no signed-in state survives; replace keeps it out of history. */
 function redirectToLogin() {
   if (typeof window === "undefined") return;
@@ -113,17 +195,29 @@ export async function apiFetch<T>(
   if (init.body && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
   }
-  if (!SAFE_METHODS.has(method)) {
-    const token = await ensureCsrfToken();
-    if (token) headers.set(CSRF_HEADER, token);
+  let slow = false;
+  const slowTimer = setTimeout(() => {
+    slow = true;
+    setSlowCalls(1);
+  }, SLOW_CALL_MS);
+  let res: Response;
+  try {
+    if (!SAFE_METHODS.has(method)) {
+      const token = await ensureCsrfToken();
+      if (token) headers.set(CSRF_HEADER, token);
+    }
+    res = await fetchWakingBackend(
+      `/api/v1${path}`,
+      { ...init, method, headers, credentials: "same-origin" },
+      SAFE_METHODS.has(method),
+    );
+  } catch (e) {
+    if (e instanceof ApiError || init.signal?.aborted) throw e;
+    throw new ApiError(503, WAKING_MESSAGE);
+  } finally {
+    clearTimeout(slowTimer);
+    if (slow) setSlowCalls(-1);
   }
-
-  const res = await fetch(`/api/v1${path}`, {
-    ...init,
-    method,
-    headers,
-    credentials: "same-origin",
-  });
 
   if (res.status === 401 && !NO_REFRESH_PATHS.has(path)) {
     if (!refreshed && (await refreshSession())) {
@@ -138,10 +232,7 @@ export async function apiFetch<T>(
   // Errors arrive as RFC 7807 application/problem+json.
   const contentType = res.headers.get("content-type") ?? "";
   if (!/application\/(problem\+)?json/.test(contentType)) {
-    throw new ApiError(
-      res.ok ? 503 : res.status,
-      "The server is starting up or unavailable. Try again in a minute.",
-    );
+    throw new ApiError(res.ok ? 503 : res.status, WAKING_MESSAGE);
   }
 
   const body = await res.json();

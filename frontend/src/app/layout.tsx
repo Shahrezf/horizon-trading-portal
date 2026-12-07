@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { cn } from "@/lib/utils";
 import { Toaster } from "@/components/ui/sonner";
+import { ServerWakingNotice } from "@/components/server-waking-notice";
 import "./globals.css";
 
 // Downloaded at build time and self-hosted by next/font; the browser never calls Google.
@@ -26,6 +27,7 @@ export default function RootLayout({
     >
       <body>
         {children}
+        <ServerWakingNotice />
         <Toaster />
       </body>
     </html>
