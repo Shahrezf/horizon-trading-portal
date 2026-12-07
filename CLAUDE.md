@@ -78,6 +78,8 @@ AI service (`cd ai-service`): `ruff check .`, `ruff format --check .`, `pytest`
   settles in the background (`BankingSettler`); a rejected transfer gets a reversal entry
 - Trades (T13) fill against the ledger at live CoinGecko prices, not as Alpaca orders. Alpaca cash
   journals are not used: the sandbox only executes them up to ~$50
+- A trade locks the user's row, then the holding row, in one transaction (`TradeService`). Keep
+  that lock order in anything else that changes cash or holdings
 
 ## Auth design (FR-01, NFR-01..03) — do not change without asking
 
@@ -101,7 +103,8 @@ AI service (`cd ai-service`): `ruff check .`, `ruff format --check .`, `pytest`
 ## Current focus
 
 Live at https://horizon.shahrez.com: register → verify email → link sandbox bank → fund wallet
-(instant) → dashboard with live prices and real cash. T1, T2, T4 to T9, T11, T12 are done.
-**Now: T13 trade engine** (buy/sell against the ledger in one transaction with row locks and an
-Idempotency-Key), then T14 trade UI and T15 holdings. Locally set `MAIL_PROVIDER=smtp` so test
-sign-ups go to Mailpit, not Resend.
+(instant) → buy/sell at live prices with order review and receipt → dashboard and Portfolio page
+with holdings, P&L and 30-day value history. T1, T2, T4 to T15 are done (trading: #89, #90, #92).
+**Now: hardening and testing.** T16 gap (audit plain 403s), T3 gap (`price_snapshots`), then
+T18 end-to-end on the live site, T19 test cases, T20 security pass, T21 usability, T22 docs.
+Locally set `MAIL_PROVIDER=smtp` so test sign-ups go to Mailpit, not Resend.
