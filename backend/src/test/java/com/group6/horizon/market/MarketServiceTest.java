@@ -232,6 +232,25 @@ class MarketServiceTest {
     assertThat(series.candles().get(0).time()).isLessThan(series.candles().get(47).time());
   }
 
+  @Test
+  void tradeQuoteIsTheDisplayedPriceWithItsFreshness() {
+    when(client.markets(anyList())).thenReturn(List.of(btc("65012.3456")));
+
+    TradeQuote quote = service.tradeQuote("btc");
+
+    assertThat(quote.asset()).isEqualTo(TrackedAsset.BTC);
+    assertThat(quote.price()).isEqualByComparingTo("65012.35");
+    assertThat(quote.freshness().source()).isEqualTo("live");
+    assertThat(quote.freshness().stale()).isFalse();
+  }
+
+  @Test
+  void tradeQuoteFromMockDataIsStale() {
+    when(client.markets(anyList())).thenThrow(new CoinGeckoException("429", null));
+
+    assertThat(service.tradeQuote("ETH").freshness().stale()).isTrue();
+  }
+
   private static MarketRow btc(String price) {
     return new MarketRow(
         "bitcoin",

@@ -4,7 +4,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 
 /** Formats BigDecimals as the decimal strings docs/openapi.yaml promises. Never via double. */
-final class Decimals {
+public final class Decimals {
 
   private static final BigDecimal ZERO = BigDecimal.ZERO;
 
@@ -14,7 +14,7 @@ final class Decimals {
    * {@code Price}: 2 places from $1 up, otherwise up to 8 (so $0.000012 stays visible). At least 2
    * places either way.
    */
-  static String price(BigDecimal value) {
+  public static String price(BigDecimal value) {
     BigDecimal v = value == null ? ZERO : value.abs();
     if (v.compareTo(BigDecimal.ONE) >= 0) {
       return v.setScale(2, RoundingMode.HALF_UP).toPlainString();
@@ -27,12 +27,12 @@ final class Decimals {
   }
 
   /** {@code Percent}: 4 places, sign kept ("-0.8000"). Missing becomes "0.0000". */
-  static String percent(BigDecimal value) {
+  public static String percent(BigDecimal value) {
     return (value == null ? ZERO : value).setScale(4, RoundingMode.HALF_UP).toPlainString();
   }
 
   /** {@code Money}: exactly 2 places. Missing becomes "0.00". */
-  static String money(BigDecimal value) {
+  public static String money(BigDecimal value) {
     return (value == null ? ZERO : value).setScale(2, RoundingMode.HALF_UP).toPlainString();
   }
 }

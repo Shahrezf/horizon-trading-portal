@@ -86,6 +86,18 @@ public class MarketService {
         r.freshness());
   }
 
+  /**
+   * The price a trade fills at (FR-06): the same shared, cached price the market pages show,
+   * rounded the way they show it, so the order review and the receipt match the screen. The caller
+   * refuses to trade when {@code freshness.stale()} (TC012, TC026).
+   */
+  public TradeQuote tradeQuote(String symbol) {
+    TrackedAsset asset = tracked(symbol);
+    Result<List<MarketRow>> r = loadMarkets();
+    MarketRow row = find(r.value(), asset).orElseThrow(() -> unknown(symbol));
+    return new TradeQuote(asset, new BigDecimal(Decimals.price(row.price())), r.freshness());
+  }
+
   public OhlcSeries getOhlc(String symbol, int days) {
     TrackedAsset asset = tracked(symbol);
     if (!OHLC_DAYS.contains(days)) {

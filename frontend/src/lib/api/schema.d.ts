@@ -323,7 +323,8 @@ export interface paths {
          * Order review data, without executing (FR-07, TC013)
          * @description Returns what the trade would do at the current server price. Shown in the
          *     order review modal. Nothing is saved. The executed price may differ slightly
-         *     if the price moves before confirmation.
+         *     if the price moves before confirmation. Refused like the trade itself would be:
+         *     409 `PRICE_STALE`, 422 `INSUFFICIENT_FUNDS` / `INSUFFICIENT_HOLDINGS`.
          */
         post: operations["previewTrade"];
         delete?: never;
@@ -347,14 +348,20 @@ export interface paths {
         put?: never;
         /**
          * Execute a simulated buy or sell (FR-06, FR-08)
-         * @description Runs in one database transaction with row locks on the portfolio and
-         *     holding (TC024). The price always comes from the backend market service,
-         *     never from the client. Writes the trade, updates cash and holding, and adds
-         *     an audit_log row. Any failure rolls everything back (TC029).
+         * @description Fills the order against Horizon's own wallet ledger; nothing is sent to Alpaca.
+         *     Runs in one database transaction that first locks the user's row, then the
+         *     holding row (TC024), so one user's orders run one at a time and can never
+         *     spend the same cash or sell the same coins twice. The price always comes from
+         *     the backend market service, never from the client (any `price` field sent is
+         *     ignored). Writes the trade, a ledger entry (cash out for a buy, in for a sell)
+         *     and the holding, then a `TRADE_EXECUTED` audit_log row. Any failure rolls
+         *     everything back (TC029). Refusals for cash, holdings or stale prices are
+         *     audited as `TRADE_REJECTED`.
          *
          *     The client generates one `Idempotency-Key` (UUID v4) when the order review
          *     opens and reuses it for retries and double-clicks. Same key and same body
-         *     returns the original receipt with 200 (TC025).
+         *     returns the original receipt with 200 (TC025), even if prices have gone stale
+         *     since. `BTC` and `btc`, `0.5` and `0.50000000` count as the same body.
          */
         post: operations["executeTrade"];
         delete?: never;
@@ -631,7 +638,8 @@ export interface components {
         /**
          * @description Give EITHER `quantity` (coins) OR `amount` (USD to spend or receive), not
          *     both. With `amount`, the backend works out the quantity at the current price,
-         *     rounded down to 8 decimal places.
+         *     rounded down to 8 decimal places. There is no price field: trades fill at the
+         *     backend's price. Orders worth less than $0.01 are refused (400).
          */
         TradeRequest: {
             /** @example BTC */
@@ -647,8 +655,12 @@ export interface components {
             side: components["schemas"]["Side"];
             quantity: components["schemas"]["Quantity"];
             price: components["schemas"]["Price"];
-            /** @description quantity x price. No fees in practice mode. */
+            /**
+             * @description quantity x price, rounded to the cent up for a buy and down for a sell.
+             *     No fees in practice mode.
+             */
             total: components["schemas"]["Money"];
+            /** @description Wallet cash after this trade */
             cashAfter: components["schemas"]["Money"];
             holdingAfter: components["schemas"]["Quantity"];
             /** Format: date-time */

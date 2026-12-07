@@ -23,6 +23,20 @@ public class Ledger {
     return entries.cashOf(userId);
   }
 
+  /**
+   * Moves a trade's cash: {@code total} out for a buy, in for a sell. Only the trade engine calls
+   * this, inside its transaction and while it holds the user's row lock; the unique trade_id
+   * constraint stops a trade moving cash twice.
+   */
+  public void recordTrade(UUID userId, UUID tradeId, boolean buy, BigDecimal total) {
+    entries.save(
+        LedgerEntry.forTrade(
+            userId,
+            buy ? LedgerEntry.Kind.TRADE_BUY : LedgerEntry.Kind.TRADE_SELL,
+            buy ? total.negate() : total,
+            tradeId));
+  }
+
   /** Credits a deposit once; repeating it changes nothing. */
   void creditDeposit(Deposit deposit) {
     if (!entries.existsByDepositIdAndKind(deposit.getId(), LedgerEntry.Kind.DEPOSIT)) {
