@@ -339,6 +339,8 @@ class BankingIntegrationTest {
         .andExpect(jsonPath("$.code").value("BROKER_ERROR"));
     assertThat(jdbc.queryForObject("SELECT status FROM deposits", String.class))
         .isEqualTo("FAILED");
+    mvc.perform(get("/api/v1/auth/me").cookie(user))
+        .andExpect(jsonPath("$.onboarding.walletFunded").value(false));
     assertThat(jdbc.queryForObject("SELECT unit_payment_id FROM deposits", String.class))
         .isEqualTo("77");
 
@@ -404,6 +406,11 @@ class BankingIntegrationTest {
     depositService.settlePending(); // still clearing: nothing changes
     assertThat(jdbc.queryForObject("SELECT status FROM deposits", String.class))
         .isEqualTo("PENDING");
+    // Onboarding is done while the money clears, so a new user is not stuck (T12)
+    mvc.perform(get("/api/v1/auth/me").cookie(user))
+        .andExpect(jsonPath("$.onboarding.walletFunded").value(true))
+        .andExpect(jsonPath("$.onboarding.depositPending").value(true))
+        .andExpect(jsonPath("$.onboarding.complete").value(true));
 
     when(alpaca.findTransfer(ALPACA_ID, "tr-1"))
         .thenReturn(
@@ -418,7 +425,8 @@ class BankingIntegrationTest {
     assertThat(jdbc.queryForObject("SELECT cash_balance_after FROM deposits", BigDecimal.class))
         .isEqualByComparingTo("500.00");
     mvc.perform(get("/api/v1/auth/me").cookie(user))
-        .andExpect(jsonPath("$.onboarding.walletFunded").value(true));
+        .andExpect(jsonPath("$.onboarding.walletFunded").value(true))
+        .andExpect(jsonPath("$.onboarding.depositPending").value(false));
     verify(unit, times(1)).sendAch(any(), any(), any(), any());
     verify(alpaca, times(1)).createAchDeposit(any(), any(), any(), any());
   }

@@ -15,6 +15,9 @@ export type CurrentUser = components["schemas"]["CurrentUser"];
 export type Portfolio = components["schemas"]["Portfolio"];
 export type Holding = components["schemas"]["Holding"];
 export type AssetQuote = components["schemas"]["AssetQuote"];
+export type LinkedAccount = components["schemas"]["LinkedAccount"];
+export type Wallet = components["schemas"]["Wallet"];
+export type Deposit = components["schemas"]["Deposit"];
 
 const CSRF_COOKIE = "XSRF-TOKEN";
 const CSRF_HEADER = "X-XSRF-TOKEN";
@@ -155,9 +158,10 @@ export async function apiFetch<T>(
 
 export const api = {
   get: <T>(path: string) => apiFetch<T>(path),
-  post: <T>(path: string, data?: unknown) =>
+  post: <T>(path: string, data?: unknown, headers?: HeadersInit) =>
     apiFetch<T>(path, {
       method: "POST",
+      headers,
       body: data === undefined ? undefined : JSON.stringify(data),
     }),
   put: <T>(path: string, data?: unknown) =>

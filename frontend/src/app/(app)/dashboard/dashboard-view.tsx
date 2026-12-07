@@ -42,6 +42,7 @@ import {
 } from "@/lib/format";
 import { SAMPLE_HISTORY, SAMPLE_PORTFOLIO } from "@/lib/sample-portfolio";
 import { cn } from "@/lib/utils";
+import { DepositPendingNotice } from "./deposit-pending-notice";
 
 const FEATURED = ["BTC", "ETH", "SOL"] as const;
 
@@ -74,6 +75,8 @@ export function DashboardView() {
           </Link>
         </Button>
       </PageHeader>
+
+      <DepositPendingNotice />
 
       <KpiRow assets={assets} />
 

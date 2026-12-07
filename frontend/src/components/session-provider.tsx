@@ -102,19 +102,30 @@ export function useCurrentUser(): CurrentUser {
 
 /**
  * Renders children only for a signed-in user (TC003) whose email is verified
- * (FR-01). Unverified users are sent to "check your email".
+ * (FR-01). Unverified users are sent to "check your email". Inside the app, users
+ * who have not linked a bank and funded their wallet are sent to /onboarding
+ * (FR-02, FR-03); the onboarding pages pass `requireOnboarded={false}`.
  */
-export function SessionGate({ children }: { children: React.ReactNode }) {
+export function SessionGate({
+  children,
+  requireOnboarded = true,
+}: {
+  children: React.ReactNode;
+  requireOnboarded?: boolean;
+}) {
   const session = useSession();
   const router = useRouter();
-  const unverified =
-    session.status === "authenticated" && !session.user.emailVerified;
+  const user = session.status === "authenticated" ? session.user : undefined;
+  const unverified = user !== undefined && !user.emailVerified;
+  const notOnboarded =
+    requireOnboarded && user !== undefined && !user.onboarding.complete;
 
   useEffect(() => {
     if (unverified) router.replace("/verify-email/sent");
-  }, [unverified, router]);
+    else if (notOnboarded) router.replace("/onboarding");
+  }, [unverified, notOnboarded, router]);
 
-  if (session.status === "authenticated" && !unverified) return children;
+  if (user && !unverified && !notOnboarded) return children;
 
   if (session.status === "error") {
     return (
@@ -130,7 +141,7 @@ export function SessionGate({ children }: { children: React.ReactNode }) {
     );
   }
 
-  // Loading, or redirecting to /login or /verify-email/sent
+  // Loading, or redirecting to /login, /verify-email/sent or /onboarding
   return (
     <div
       className="flex min-h-screen items-center justify-center"
