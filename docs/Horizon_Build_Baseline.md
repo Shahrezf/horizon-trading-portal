@@ -174,6 +174,9 @@ Useful for the midterm report's "Technical challenges and solutions" section.
 
 ## 10. Task status (v1)
 
+> **Out of date:** this table is the status as of Oct 26. For the current status of every task, see
+> [`Horizon_Demo_Roadmap.md`](Horizon_Demo_Roadmap.md).
+
 | Task | Description | Owner | Status |
 |---|---|---|---|
 | T1 | Repo, PR template, .gitignore, .env.example, CI skeleton | Dev | **Done** (branch protection pending Pro) |
