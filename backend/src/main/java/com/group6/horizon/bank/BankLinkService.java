@@ -68,7 +68,21 @@ public class BankLinkService {
   }
 
   public List<LinkedAccountResponse> linkedAccounts(UUID userId) {
-    return banks.findByUserId(userId).map(b -> List.of(view(b, balanceOf(b)))).orElse(List.of());
+    return banks
+        .findByUserId(userId)
+        .map(b -> List.of(view(b, balanceOf(b), stalled(b))))
+        .orElse(List.of());
+  }
+
+  /**
+   * A PENDING link with no Alpaca account cannot finish in the background: the settler only resumes
+   * links whose Alpaca account exists, because opening one needs the user's request. Such a link
+   * was left behind by a failed attempt (before failures were recorded), so it is shown as FAILED
+   * and the user can link again, which resumes from the last completed step.
+   */
+  private boolean stalled(BankAccount bank) {
+    return bank.getStatus() == BankAccount.Status.PENDING
+        && brokerage.find(bank.getUserId()).isEmpty();
   }
 
   /** The user's bank account if it belongs to them, for deposits. */
@@ -77,7 +91,32 @@ public class BankLinkService {
   }
 
   public LinkResult link(UUID userId, String clientIp) {
-    return locks.withLock(userId, () -> linkLocked(userId, clientIp));
+    return locks.withLock(
+        userId,
+        () -> {
+          try {
+            return linkLocked(userId, clientIp);
+          } catch (ApiException e) {
+            markFailed(userId);
+            throw e;
+          }
+        });
+  }
+
+  /**
+   * A provider failed part way. Record it so the user sees FAILED and can try again instead of
+   * waiting on a PENDING link nothing will finish. Each step's provider id is already saved, so the
+   * next attempt resumes where this one stopped. The settler only picks up PENDING links.
+   */
+  private void markFailed(UUID userId) {
+    banks
+        .findByUserId(userId)
+        .filter(bank -> !bank.active())
+        .ifPresent(
+            bank -> {
+              bank.setStatus(BankAccount.Status.FAILED);
+              banks.save(bank);
+            });
   }
 
   /**
@@ -106,6 +145,9 @@ public class BankLinkService {
     }
     if (bank == null) {
       bank = banks.save(new BankAccount(userId));
+    } else if (bank.getStatus() == BankAccount.Status.FAILED) {
+      bank.setStatus(BankAccount.Status.PENDING);
+      bank = banks.save(bank);
     }
 
     DepositAccount unitAccount = openUnitAccount(bank, userId);
@@ -221,13 +263,17 @@ public class BankLinkService {
   }
 
   private static LinkedAccountResponse view(BankAccount bank, BigDecimal balance) {
+    return view(bank, balance, false);
+  }
+
+  private static LinkedAccountResponse view(BankAccount bank, BigDecimal balance, boolean stalled) {
     return new LinkedAccountResponse(
         bank.getId(),
         INSTITUTION,
         ACCOUNT_NAME,
         bank.getAccountMask() == null ? "" : bank.getAccountMask(),
         WalletResponse.money(balance),
-        bank.getStatus().name(),
+        stalled ? BankAccount.Status.FAILED.name() : bank.getStatus().name(),
         bank.getCreatedAt());
   }
 

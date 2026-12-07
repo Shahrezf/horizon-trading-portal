@@ -182,8 +182,9 @@ class BankingIntegrationTest {
                 .value(
                     org.hamcrest.Matchers.not(
                         org.hamcrest.Matchers.containsString("sandbox down"))));
+    // Recorded as FAILED so the user can retry instead of waiting on a link nothing finishes
     assertThat(jdbc.queryForObject("SELECT status FROM bank_accounts", String.class))
-        .isEqualTo("PENDING");
+        .isEqualTo("FAILED");
 
     mvc.perform(post("/api/v1/bank/accounts").with(csrf()).cookie(user))
         .andExpect(status().isCreated())
@@ -204,6 +205,32 @@ class BankingIntegrationTest {
         .andExpect(status().isBadGateway())
         .andExpect(jsonPath("$.code").value("BANK_PROVIDER_ERROR"));
     verify(alpaca, never()).createAccount(any());
+  }
+
+  @Test
+  void aLinkLeftPendingByAFailedAttemptShowsFailedAndARetryFinishesIt() throws Exception {
+    // Seen live on Dec 7: a failed first attempt left the link PENDING and the page waited forever
+    Cookie user = signUp("ada@example.com");
+    when(unit.createApplication(any()))
+        .thenThrow(new UnitException(401, "bad token", null))
+        .thenReturn(new UnitClient.Application("53", "Approved", "8"));
+
+    mvc.perform(post("/api/v1/bank/accounts").with(csrf()).cookie(user))
+        .andExpect(status().isBadGateway());
+    // A row from before failures were recorded: PENDING, with no Alpaca account to settle
+    jdbc.update("UPDATE bank_accounts SET status = 'PENDING'");
+    mvc.perform(get("/api/v1/bank/accounts").cookie(user))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$[0].status").value("FAILED"));
+    bankLinkService.settlePending(); // the settler cannot finish it
+    assertThat(jdbc.queryForObject("SELECT status FROM bank_accounts", String.class))
+        .isEqualTo("PENDING");
+
+    mvc.perform(post("/api/v1/bank/accounts").with(csrf()).cookie(user))
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.status").value("ACTIVE"));
+    mvc.perform(get("/api/v1/bank/accounts").cookie(user))
+        .andExpect(jsonPath("$[0].status").value("ACTIVE"));
   }
 
   @Test

@@ -42,6 +42,8 @@ type Step = 0 | 1 | 2;
 
 /** Alpaca approves the ACH link in about 2 minutes; the backend checks every 60 s. */
 const LINK_POLL_MS = 5_000;
+/** Well past Alpaca's ~2 minutes: offer a retry, which resumes from the last step. */
+const LINK_SLOW_MS = 5 * 60_000;
 
 /** The Unit sandbox account starts with $10,000.00 (application.yml). */
 const QUICK_AMOUNTS = ["1000", "2500", "5000", "10000"];
@@ -176,21 +178,28 @@ function LinkBankStep({
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
+  // Set once a link has been PENDING for a long time; each attempt starts the clock again
+  const [slow, setSlow] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const settingUp = account?.status === "PENDING";
   const failed = account?.status === "FAILED";
 
   // The backend finishes a pending link in the background; check until it is ACTIVE
   useEffect(() => {
     if (!settingUp) return;
+    const started = Date.now();
     const id = window.setInterval(() => {
       if (document.visibilityState === "visible") onPoll();
+      if (Date.now() - started > LINK_SLOW_MS) setSlow(true);
     }, LINK_POLL_MS);
     return () => window.clearInterval(id);
-  }, [settingUp, onPoll]);
+  }, [settingUp, onPoll, attempt]);
 
   async function connect() {
     setBusy(true);
     setError(undefined);
+    setSlow(false);
+    setAttempt((n) => n + 1);
     try {
       // No body: the backend uses fixed sandbox test identity data (FR-02)
       onLinked(await api.post<LinkedAccount>("/bank/accounts"));
@@ -232,9 +241,9 @@ function LinkBankStep({
             <p>
               <span className="font-medium">Setting up your accounts.</span>{" "}
               <span className="text-muted-foreground">
-                Alpaca&apos;s sandbox takes about 2 minutes to approve the bank
-                link. This page moves on by itself, and it keeps going if you
-                leave.
+                {slow
+                  ? "This is taking longer than usual. Try again to pick up where it stopped."
+                  : "Alpaca’s sandbox takes about 2 minutes to approve the bank link. This page moves on by itself, and it keeps going if you leave."}
               </span>
             </p>
           </div>
@@ -261,14 +270,14 @@ function LinkBankStep({
         <Button
           className="w-full"
           onClick={connect}
-          disabled={busy || settingUp}
+          disabled={busy || (settingUp && !slow)}
         >
           {busy ? (
             <>
               <Loader2Icon data-icon="inline-start" className="animate-spin" />
               Opening accounts...
             </>
-          ) : settingUp ? (
+          ) : settingUp && !slow ? (
             "Waiting for approval..."
           ) : failed || error ? (
             "Try again"
