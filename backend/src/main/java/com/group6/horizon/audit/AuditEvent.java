@@ -4,6 +4,8 @@ package com.group6.horizon.audit;
 public enum AuditEvent {
   LOGIN_FAILED,
   CSRF_REJECTED,
+  /** A signed-in or anonymous request refused with 403 for lack of rights (not CSRF). */
+  FORBIDDEN,
   REFRESH_REUSE,
   LOGOUT,
   EMAIL_VERIFICATION_SENT,
