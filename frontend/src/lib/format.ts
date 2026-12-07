@@ -81,3 +81,13 @@ const clock = new Intl.DateTimeFormat("en-US", {
 export function formatClock(iso: string) {
   return clock.format(new Date(iso));
 }
+
+const dateTime = new Intl.DateTimeFormat("en-US", {
+  dateStyle: "medium",
+  timeStyle: "medium",
+});
+
+/** ISO date-time -> "Dec 7, 2026, 2:05:09 PM" in the viewer's time zone */
+export function formatDateTime(iso: string) {
+  return dateTime.format(new Date(iso));
+}
