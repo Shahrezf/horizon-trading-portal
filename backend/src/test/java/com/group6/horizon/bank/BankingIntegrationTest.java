@@ -560,6 +560,25 @@ class BankingIntegrationTest {
   }
 
   @Test
+  void anAlpacaAccountOpenedByACrashedAttemptIsFoundAgain() throws Exception {
+    // Alpaca opened the account but Horizon never saved its id: the retry gets 409 for the email
+    Cookie user = signUp("ada@example.com");
+    when(alpaca.createAccount(any()))
+        .thenThrow(
+            new AlpacaException(409, "an account with the requested email already exists", null));
+    when(alpaca.findAccountByEmail(anyString()))
+        .thenReturn(
+            Optional.of(new AlpacaClient.Account(ALPACA_ID, "930123456", "ACTIVE", "ACTIVE")));
+
+    mvc.perform(post("/api/v1/bank/accounts").with(csrf()).cookie(user))
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.status").value("ACTIVE"));
+    assertThat(
+            jdbc.queryForObject("SELECT alpaca_account_id FROM brokerage_accounts", String.class))
+        .isEqualTo(ALPACA_ID);
+  }
+
+  @Test
   void theSettlerNeverOpensAnAlpacaAccountItself() throws Exception {
     // Opening one needs the user's request; a link that failed before Alpaca waits for a retry
     Cookie user = signUp("ada@example.com");
