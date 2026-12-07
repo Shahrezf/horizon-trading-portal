@@ -119,8 +119,9 @@ class AlpacaClientTest {
 
   @Test
   void findAccountByEmailMatchesOnlyThatEmail() {
+    // Without entities=contact the list omits contact, and no account would ever match
     server
-        .expect(requestTo(BASE + "/v1/accounts?query=horizon-x%40example.com"))
+        .expect(requestTo(BASE + "/v1/accounts?query=horizon-x%40example.com&entities=contact"))
         .andRespond(
             withSuccess(
                 """

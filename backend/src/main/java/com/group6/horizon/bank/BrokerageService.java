@@ -161,6 +161,7 @@ public class BrokerageService {
         throw e;
       }
       // The email is taken: an earlier attempt opened the account but never saved its id
+      log.warn("Alpaca refused a new account ({}); looking it up by email", e.getMessage());
       return alpaca
           .findAccountByEmail(SandboxIdentity.email(userId))
           .orElseThrow(() -> new AlpacaException(409, "Alpaca email conflict", e));

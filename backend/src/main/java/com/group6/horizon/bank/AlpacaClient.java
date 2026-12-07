@@ -203,10 +203,11 @@ public class AlpacaClient {
 
   /**
    * Finds an account by its contact email. Used to resume after a crash between Alpaca opening the
-   * account and Horizon saving its id (a second create would get 409 for the same email).
+   * account and Horizon saving its id (a second create would get 409 for the same email). The list
+   * endpoint leaves {@code contact} out unless it is asked for, so it is requested explicitly.
    */
   public Optional<Account> findAccountByEmail(String email) {
-    JsonNode root = send(http.get().uri("/v1/accounts?query={email}", email));
+    JsonNode root = send(http.get().uri("/v1/accounts?query={email}&entities=contact", email));
     for (JsonNode n : root) {
       if (email.equalsIgnoreCase(n.path("contact").path("email_address").asText(""))) {
         return Optional.of(account(n));
