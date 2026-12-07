@@ -23,7 +23,11 @@ public class LedgerEntry {
 
   public enum Kind {
     DEPOSIT,
-    DEPOSIT_REVERSAL
+    DEPOSIT_REVERSAL,
+    /** The cost of a buy (negative). */
+    TRADE_BUY,
+    /** The proceeds of a sell (positive). */
+    TRADE_SELL
   }
 
   @Id
@@ -44,6 +48,9 @@ public class LedgerEntry {
   @Column(name = "deposit_id", updatable = false)
   private UUID depositId;
 
+  @Column(name = "trade_id", updatable = false)
+  private UUID tradeId;
+
   @CreationTimestamp
   @Column(name = "created_at", nullable = false, updatable = false)
   private Instant createdAt;
@@ -55,6 +62,12 @@ public class LedgerEntry {
     this.kind = kind;
     this.amount = amount;
     this.depositId = depositId;
+  }
+
+  static LedgerEntry forTrade(UUID userId, Kind kind, BigDecimal amount, UUID tradeId) {
+    LedgerEntry entry = new LedgerEntry(userId, kind, amount, null);
+    entry.tradeId = tradeId;
+    return entry;
   }
 
   public Long getId() {
@@ -75,6 +88,10 @@ public class LedgerEntry {
 
   public UUID getDepositId() {
     return depositId;
+  }
+
+  public UUID getTradeId() {
+    return tradeId;
   }
 
   public Instant getCreatedAt() {
