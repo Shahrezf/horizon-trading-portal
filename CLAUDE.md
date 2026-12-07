@@ -6,7 +6,10 @@ disclaimer (NFR-08).
 
 Requirements, test cases and tasks live in the team docs:
 FR-01..FR-12, NFR-01..NFR-10, TC001..TC031, tasks T1..T22 (GitHub board). Reference them by ID
-in branches, commits and PRs.
+in branches, commits and PRs. Task status and the plan: `docs/Horizon_Demo_Roadmap.md`.
+
+**Solo for now:** Shahrez builds every task. Ignore the board's `owner:*` labels; don't route work
+or reviews to teammates. PRs are squash-merged once CI passes and Shahrez says so.
 
 ## Layout
 
@@ -48,7 +51,7 @@ AI service (`cd ai-service`): `ruff check .`, `ruff format --check .`, `pytest`
 - Schema change → new `V{n}__description.sql`. Never edit a migration that is on `main`
 - Money and quantities: `BigDecimal` in Java, `NUMERIC` in SQL. Never float/double
 - User identity always comes from the session, never from the request body or path
-- Frontend calls the backend ONLY through `frontend/lib/api/client.ts` (same-origin `/api/v1`)
+- Frontend calls the backend ONLY through `frontend/src/lib/api/client.ts` (same-origin `/api/v1`)
 - No `dangerouslySetInnerHTML` (ESLint bans it). No tokens in localStorage/sessionStorage
 - Secrets: only `.env.example` is committed. Never read, print or commit `.env`
 - Pin exact dependency versions. Check advisories before adding one. Never `npm audit fix --force`
@@ -63,6 +66,18 @@ AI service (`cd ai-service`): `ruff check .`, `ruff format --check .`, `pytest`
 - CSRF: `CookieCsrfTokenRepository.withHttpOnlyFalse()`; XSRF cookie is the only JS-readable cookie
 - Return errors as RFC 7807 `ProblemDetail`
 - Security events (failed login, CSRF reject, refresh reuse, forbidden) go to `audit_log` (NFR-09)
+- Unit and Alpaca are sandboxes only (`SandboxGuard` refuses other base URLs). Provider calls carry
+  the request's Idempotency-Key and save each provider id before the next step, so retries resume
+
+## Wallet and money design (T11, decided Dec 7) — do not change without asking
+
+- Unit sandbox = the user's bank: $10,000 practice balance, caps deposits, the FR-02 link step
+- The wallet is Horizon's own append-only ledger (`ledger_entries`, V5). Cash = SUM of a user's
+  entries. Never UPDATE or DELETE an entry; correct with a new one
+- A deposit debits Unit, then is credited to the ledger at once. The Alpaca ACH transfer behind it
+  settles in the background (`BankingSettler`); a rejected transfer gets a reversal entry
+- Trades (T13) fill against the ledger at live CoinGecko prices, not as Alpaca orders. Alpaca cash
+  journals are not used: the sandbox only executes them up to ~$50
 
 ## Auth design (FR-01, NFR-01..03) — do not change without asking
 
@@ -85,6 +100,8 @@ AI service (`cd ai-service`): `ruff check .`, `ruff format --check .`, `pytest`
 
 ## Current focus
 
-Local demo: register → login → dashboard with disclaimer → refresh stays logged in → logout →
-dashboard redirects to login. Tasks T3, T4 (auth part), T5, T7, T8 are done. Now: T6 deployment to https://horizon.shahrez.com
-(Vercel + Render + Neon, see `docs/setup/deployment.md`), then T11 Unit + Alpaca.
+Live at https://horizon.shahrez.com: register → verify email → link sandbox bank → fund wallet
+(instant) → dashboard with live prices and real cash. T1, T2, T4 to T9, T11, T12 are done.
+**Now: T13 trade engine** (buy/sell against the ledger in one transaction with row locks and an
+Idempotency-Key), then T14 trade UI and T15 holdings. Locally set `MAIL_PROVIDER=smtp` so test
+sign-ups go to Mailpit, not Resend.
