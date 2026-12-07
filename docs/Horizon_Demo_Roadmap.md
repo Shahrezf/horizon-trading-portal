@@ -7,7 +7,7 @@ original team split and are not followed while the project runs solo.
 their email, link a sandbox bank, fund a practice wallet that is credited instantly, buy and sell
 crypto at live prices with an order review and a receipt, and follow their holdings, profit and
 loss, allocation and value history on the dashboard and the Portfolio page. What is left is
-testing, hardening and documentation (T16 to T22).
+testing, hardening and documentation (T17 to T22).
 
 ## Where every task stands
 
@@ -15,7 +15,7 @@ testing, hardening and documentation (T16 to T22).
 |---|---|---|
 | T1 | Repo, PR template, CI skeleton | Done. Branch protection still off (needs GitHub Pro) |
 | T2 | Docker Compose local stack | Done |
-| T3 | Database migrations | V1 to V6 done (V6: trades, holdings, trade ledger entries). Still missing: `price_snapshots` for the NFR-05 fallback (TC026) |
+| T3 | Database migrations | Done: V1 to V7 (V6 trades and holdings, V7 `price_snapshots` for the NFR-05 fallback, #96) |
 | T4 | OpenAPI contract | Done. `docs/openapi.yaml` is kept current with every endpoint change |
 | T5 | Frontend scaffold, shadcn/ui | Done |
 | T6 | Deployment | Done (Dec 2). See `docs/setup/deployment.md` |
@@ -28,7 +28,7 @@ testing, hardening and documentation (T16 to T22).
 | T13 | Trade engine | Done (#89). See "Trading design" below |
 | T14 | Trade UI: order review and receipt | Done (#90) |
 | T15 | Portfolio dashboard | Done (#92): portfolio API, 30-day value history, dashboard and Portfolio page |
-| T16 | Audit logging | Nearly done: auth, CSRF, email verification, bank link, deposit and trade events (#89). Gap: plain 403 "forbidden" responses are not audited yet |
+| T16 | Audit logging | Done: auth, CSRF, forbidden (#95), email verification, bank link, deposit and trade events (#89) |
 | T17 | Spring Boot to FastAPI contract stub | Not started |
 | T18 | End-to-end integration on the deployed stack | Not started |
 | T19 | Run v1 test cases, update traceability | Not started |
@@ -68,21 +68,20 @@ testing, hardening and documentation (T16 to T22).
 
 ## Next steps
 
-1. **T16 audit gap:** audit plain 403 "forbidden" responses, then close the issue.
-2. **T3 gap:** add `price_snapshots` and save prices to it, so a CoinGecko outage serves the
-   last saved prices before mock data (NFR-05, TC026). Or record it as a v2 item.
-3. **T18 end-to-end on the live site:** the full loop on horizon.shahrez.com with a fresh
+1. **T18 end-to-end on the live site:** the full loop on horizon.shahrez.com with a fresh
    account, including a buy, a sell and a receipt reload.
-4. **T19 test cases and traceability:** run TC001 to TC031 and fill the traceability matrix.
+2. **T19 test cases and traceability:** run TC001 to TC031 and fill the traceability matrix.
    Backend tests already cover TC001 to TC010, TC013 to TC016, TC024 to TC026, TC029 and TC031.
-5. **T20 security and concurrency pass:** CSRF, session and IDOR checks on every endpoint;
+3. **T20 security and concurrency pass:** CSRF, session and IDOR checks on every endpoint;
    concurrent-order tests already exist for the trade engine.
-6. **T21 usability check:** a first-time user goes from sign-up to a first trade without help.
-7. **T17 FastAPI contract stub** (for v2) and **T22 documentation** (READMEs, test report).
+4. **T21 usability check:** a first-time user goes from sign-up to a first trade without help.
+5. **T17 FastAPI contract stub** (for v2) and **T22 documentation** (READMEs, test report).
 
 ## Known gaps
 
 - `main` has no branch protection. PRs are squash-merged after CI passes.
+- Market data falls back live → cache → `price_snapshots` → mock. Candles have no snapshot, so a
+  chart can still show mock candles during a CoinGecko outage.
 - The landing page keeps its "Sample data" portfolio preview on purpose. It is marketing, not a
   user's data. Every signed-in page now shows real data.
 - The frontend has no automated tests yet; the trade and portfolio screens were checked by hand.
