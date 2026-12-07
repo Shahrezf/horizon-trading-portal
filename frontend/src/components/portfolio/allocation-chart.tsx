@@ -98,7 +98,7 @@ export function AllocationChart({ portfolio }: { portfolio: PortfolioValue }) {
                       y={cy + 12}
                       className="fill-muted-foreground text-xs"
                     >
-                      assets
+                      {portfolio.holdings.length === 1 ? "coin" : "coins"}
                     </tspan>
                   </text>
                 );
