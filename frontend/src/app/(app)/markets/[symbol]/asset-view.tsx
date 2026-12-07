@@ -2,12 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import {
-  ArrowLeftIcon,
-  LockIcon,
-  SearchXIcon,
-  TriangleAlertIcon,
-} from "lucide-react";
+import { ArrowLeftIcon, SearchXIcon } from "lucide-react";
 import { ChangePill, trendColor } from "@/components/market/change-pill";
 import { CoinIcon } from "@/components/market/coin-icon";
 import { FreshnessBadge } from "@/components/market/freshness-badge";
@@ -24,7 +19,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { TradePanel } from "@/components/trade/trade-panel";
 import {
   RANGES,
   toChartNumber,
@@ -114,7 +109,7 @@ export function AssetView({ symbol }: { symbol: string }) {
 
         <div className="flex flex-col gap-4">
           <StatsCard asset={a} />
-          <TradeCard asset={a} />
+          <TradePanel asset={a} />
         </div>
       </div>
     </div>
@@ -243,50 +238,6 @@ function DayRange({ asset }: { asset: AssetDetail }) {
         />
       </div>
     </div>
-  );
-}
-
-/** Order entry placeholder: trading arrives with T13/T14 (Alpaca sandbox). */
-function TradeCard({ asset }: { asset: AssetDetail | undefined }) {
-  const stale = asset?.freshness.stale ?? false;
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Trade {asset?.symbol}</CardTitle>
-        <CardDescription>Practice orders with simulated money.</CardDescription>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-3">
-        <Tabs defaultValue="buy">
-          <TabsList className="w-full">
-            <TabsTrigger value="buy" disabled>
-              Buy
-            </TabsTrigger>
-            <TabsTrigger value="sell" disabled>
-              Sell
-            </TabsTrigger>
-          </TabsList>
-        </Tabs>
-        {stale ? (
-          <p className="flex items-start gap-2 rounded-lg bg-amber-50 p-3 text-xs text-amber-900 dark:bg-amber-950 dark:text-amber-200">
-            <TriangleAlertIcon
-              aria-hidden
-              className="mt-0.5 size-3.5 shrink-0"
-            />
-            Prices are out of date, so trading is paused until they refresh
-            (TC012).
-          </p>
-        ) : (
-          <p className="flex items-start gap-2 rounded-lg bg-muted p-3 text-xs text-muted-foreground">
-            <LockIcon aria-hidden className="mt-0.5 size-3.5 shrink-0" />
-            Buying and selling open in the next release, through the Alpaca
-            practice brokerage.
-          </p>
-        )}
-        <Button disabled className="w-full">
-          Review order
-        </Button>
-      </CardContent>
-    </Card>
   );
 }
 
