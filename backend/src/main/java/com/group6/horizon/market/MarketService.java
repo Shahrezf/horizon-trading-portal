@@ -16,10 +16,13 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.NavigableMap;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
 import org.slf4j.Logger;
@@ -104,14 +107,7 @@ public class MarketService {
       throw new ApiException(
           HttpStatus.BAD_REQUEST, ErrorCode.VALIDATION_FAILED, "days must be 1, 7, 30 or 90.");
     }
-    CachedSource<List<CandleRow>> source =
-        ohlc.computeIfAbsent(
-            asset.name() + ":" + days,
-            key -> new CachedSource<>("candles " + key, props.ohlcTtl()));
-    Result<List<CandleRow>> r =
-        source.get(
-            () -> client.ohlc(asset.coinGeckoId(), days),
-            () -> MockMarketData.ohlc(asset, days, clock.instant()));
+    Result<List<CandleRow>> r = loadOhlc(asset, days);
     List<Candle> candles =
         r.value().stream()
             .map(
@@ -124,6 +120,42 @@ public class MarketService {
                         Decimals.price(c.close())))
             .toList();
     return new OhlcSeries(asset.name(), days, candles, r.freshness());
+  }
+
+  /**
+   * Every listed coin's current price, rounded as the market pages show it, with one freshness for
+   * the lot. For valuing a portfolio (FR-04).
+   */
+  public PriceBoard prices() {
+    Result<List<MarketRow>> r = loadMarkets();
+    Map<TrackedAsset, BigDecimal> prices = new EnumMap<>(TrackedAsset.class);
+    for (TrackedAsset asset : TrackedAsset.values()) {
+      find(r.value(), asset)
+          .ifPresent(row -> prices.put(asset, new BigDecimal(Decimals.price(row.price()))));
+    }
+    return new PriceBoard(prices, r.freshness());
+  }
+
+  /**
+   * Closing prices over the last {@code days} (1, 7, 30 or 90), keyed by candle time, from the same
+   * shared candle cache as the charts. For portfolio history.
+   */
+  public NavigableMap<Instant, BigDecimal> closes(TrackedAsset asset, int days) {
+    NavigableMap<Instant, BigDecimal> closes = new TreeMap<>();
+    for (CandleRow c : loadOhlc(asset, days).value()) {
+      closes.put(Instant.ofEpochMilli(c.time()), new BigDecimal(Decimals.price(c.close())));
+    }
+    return closes;
+  }
+
+  private Result<List<CandleRow>> loadOhlc(TrackedAsset asset, int days) {
+    CachedSource<List<CandleRow>> source =
+        ohlc.computeIfAbsent(
+            asset.name() + ":" + days,
+            key -> new CachedSource<>("candles " + key, props.ohlcTtl()));
+    return source.get(
+        () -> client.ohlc(asset.coinGeckoId(), days),
+        () -> MockMarketData.ohlc(asset, days, clock.instant()));
   }
 
   private Result<List<MarketRow>> loadMarkets() {

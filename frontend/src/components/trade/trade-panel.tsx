@@ -3,7 +3,12 @@
 import { useState, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Loader2Icon, TriangleAlertIcon, WalletIcon } from "lucide-react";
+import {
+  CoinsIcon,
+  Loader2Icon,
+  TriangleAlertIcon,
+  WalletIcon,
+} from "lucide-react";
 import { DisclaimerBanner } from "@/components/disclaimer-banner";
 import { Button } from "@/components/ui/button";
 import {
@@ -40,6 +45,7 @@ import {
   type TradePreview,
   type TradeRequest,
 } from "@/lib/api/trade";
+import { usePortfolio } from "@/lib/api/portfolio";
 import { useApi } from "@/lib/api/use-api";
 import {
   formatClock,
@@ -91,6 +97,8 @@ function toOrder(
  */
 export function TradePanel({ asset }: { asset: AssetDetail | undefined }) {
   const wallet = useApi<Wallet>("/wallet", { refreshMs: WALLET_REFRESH_MS });
+  // For "You hold" and Max on a sell (FR-04)
+  const portfolio = usePortfolio();
   const [side, setSide] = useState<Side>("BUY");
   const [unit, setUnit] = useState<Unit>("USD");
   const [value, setValue] = useState("");
@@ -107,6 +115,9 @@ export function TradePanel({ asset }: { asset: AssetDetail | undefined }) {
   const noWallet =
     wallet.error?.code === "ACCOUNT_NOT_FOUND" || wallet.error?.status === 404;
   const disabled = !asset || stale || noWallet || busy;
+  const held = portfolio.data?.holdings.find(
+    (h) => h.symbol === symbol,
+  )?.quantity;
 
   async function onReview(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -210,7 +221,23 @@ export function TradePanel({ asset }: { asset: AssetDetail | undefined }) {
             <FieldError>{fieldError}</FieldError>
           </Field>
 
-          <CashLine wallet={wallet.data} loading={wallet.loading} />
+          {side === "BUY" ? (
+            <CashLine wallet={wallet.data} loading={wallet.loading} />
+          ) : (
+            <HeldLine
+              symbol={symbol}
+              held={held}
+              loading={portfolio.loading}
+              disabled={disabled}
+              onMax={() => {
+                if (!held) return;
+                setUnit("COIN");
+                setValue(held);
+                setFieldError(undefined);
+                setFormError(undefined);
+              }}
+            />
+          )}
 
           {stale && (
             <p className="flex items-start gap-2 rounded-lg bg-amber-50 p-3 text-xs text-amber-900 dark:bg-amber-950 dark:text-amber-200">
@@ -263,6 +290,7 @@ export function TradePanel({ asset }: { asset: AssetDetail | undefined }) {
             setReview(undefined);
             setFormError(message);
             wallet.reload();
+            portfolio.reload();
           }}
         />
       )}
@@ -294,6 +322,44 @@ function Estimate({
     <>
       About {formatMoney((n * price).toFixed(2))} at {formatPrice(asset.price)}
     </>
+  );
+}
+
+function HeldLine({
+  symbol,
+  held,
+  loading,
+  disabled,
+  onMax,
+}: {
+  symbol: string | undefined;
+  /** Quantity held, or undefined for none. */
+  held: string | undefined;
+  loading: boolean;
+  disabled: boolean;
+  onMax: () => void;
+}) {
+  if (loading) return <Skeleton className="h-5 w-40" />;
+  return (
+    <p className="flex items-center gap-2 text-sm text-muted-foreground">
+      <CoinsIcon aria-hidden className="size-4" />
+      You hold:{" "}
+      <span className="figure font-medium text-foreground">
+        {held ? formatQuantity(held) : "0"} {symbol}
+      </span>
+      {held && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="ml-auto h-7"
+          disabled={disabled}
+          onClick={onMax}
+        >
+          Max
+        </Button>
+      )}
+    </p>
   );
 }
 

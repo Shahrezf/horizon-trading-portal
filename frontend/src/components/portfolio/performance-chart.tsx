@@ -9,7 +9,7 @@ import {
 } from "@/components/ui/chart";
 import { toChartNumber } from "@/lib/api/market";
 import { formatMoney } from "@/lib/format";
-import type { SamplePoint } from "@/lib/sample-portfolio";
+import type { PortfolioPoint } from "@/lib/api/portfolio";
 
 const day = new Intl.DateTimeFormat("en-US", {
   month: "short",
@@ -17,8 +17,15 @@ const day = new Intl.DateTimeFormat("en-US", {
   timeZone: "UTC",
 });
 
+const compactUsd = new Intl.NumberFormat("en-US", {
+  style: "currency",
+  currency: "USD",
+  notation: "compact",
+  maximumFractionDigits: 1,
+});
+
 /** Portfolio value over time as a gradient area chart. */
-export function PerformanceChart({ points }: { points: SamplePoint[] }) {
+export function PerformanceChart({ points }: { points: PortfolioPoint[] }) {
   const gradientId = useId().replace(/:/g, "");
   const data = points.map((p) => ({
     t: Date.parse(`${p.date}T00:00:00Z`),
@@ -66,11 +73,15 @@ export function PerformanceChart({ points }: { points: SamplePoint[] }) {
         />
         <YAxis
           orientation="right"
-          domain={["dataMin - 400", "dataMax + 400"]}
+          domain={([min, max]: readonly number[]) => {
+            // Pad by a tenth of the range (or 2% of the value when it is flat)
+            const pad = Math.max((max - min) * 0.1, max * 0.02, 1);
+            return [Math.max(0, min - pad), max + pad];
+          }}
           tickLine={false}
           axisLine={false}
           width={56}
-          tickFormatter={(v: number) => `$${(v / 1000).toFixed(1)}k`}
+          tickFormatter={(v: number) => compactUsd.format(v)}
         />
         <ChartTooltip
           cursor={{ strokeDasharray: "3 3" }}

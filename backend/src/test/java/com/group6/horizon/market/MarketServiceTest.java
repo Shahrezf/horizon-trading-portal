@@ -233,6 +233,29 @@ class MarketServiceTest {
   }
 
   @Test
+  void priceBoardHasEveryListedCoinTheMarketsReturned() {
+    when(client.markets(anyList())).thenReturn(List.of(btc("65012.3456")));
+
+    PriceBoard board = service.prices();
+
+    assertThat(board.prices()).containsOnlyKeys(TrackedAsset.BTC);
+    assertThat(board.prices().get(TrackedAsset.BTC)).isEqualByComparingTo("65012.35");
+    assertThat(board.freshness().source()).isEqualTo("live");
+  }
+
+  @Test
+  void closesAreKeyedByCandleTime() {
+    when(client.ohlc("bitcoin", 30))
+        .thenReturn(
+            List.of(
+                new CandleRow(
+                    1_000L, BigDecimal.ONE, BigDecimal.TEN, BigDecimal.ONE, new BigDecimal("5"))));
+
+    assertThat(service.closes(TrackedAsset.BTC, 30))
+        .containsEntry(Instant.ofEpochMilli(1_000L), new BigDecimal("5.00"));
+  }
+
+  @Test
   void tradeQuoteIsTheDisplayedPriceWithItsFreshness() {
     when(client.markets(anyList())).thenReturn(List.of(btc("65012.3456")));
 

@@ -396,9 +396,34 @@ export interface paths {
         };
         /**
          * Portfolio dashboard data (FR-04, TC010, TC023)
-         * @description Cash, holdings valued at current prices, and total value. The watchlist card stays empty until v2.
+         * @description Cash from Horizon's wallet ledger, holdings valued at the shared cached market
+         *     prices (largest position first), and total value. Cash and holdings are read in
+         *     one snapshot. The watchlist card stays empty until v2.
          */
         get: operations["getPortfolio"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/portfolio/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Total portfolio value at the end of each day, for the performance chart (FR-04)
+         * @description One point per UTC day for the last 30 days, starting the day the wallet was first
+         *     funded (empty before that). Rebuilt from the ledger and the trades: cash up to that
+         *     day plus coins held then, priced at that day's last close. Today's point uses the
+         *     live price, so it matches `GET /portfolio`.
+         */
+        get: operations["getPortfolioHistory"];
         put?: never;
         post?: never;
         delete?: never;
@@ -721,6 +746,18 @@ export interface components {
             /** @description Always empty in v1. Filled by FR-09 in v2. */
             watchlist: components["schemas"]["AssetQuote"][];
             freshness: components["schemas"]["Freshness"];
+        };
+        PortfolioHistory: {
+            points: components["schemas"]["PortfolioPoint"][];
+        };
+        PortfolioPoint: {
+            /**
+             * Format: date
+             * @example 2026-12-07
+             */
+            date: string;
+            /** @description Total value (cash plus coins) at the end of that day */
+            value: components["schemas"]["Money"];
         };
     };
     responses: {
@@ -1446,6 +1483,27 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Portfolio"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    getPortfolioHistory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The signed-in user's value history, oldest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortfolioHistory"];
                 };
             };
             401: components["responses"]["Unauthorized"];
