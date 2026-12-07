@@ -35,6 +35,11 @@ import {
 import { useApi } from "@/lib/api/use-api";
 import { formatMoney } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import {
+  clearPendingDeposit,
+  loadPendingDeposit,
+  savePendingDeposit,
+} from "./pending-deposit";
 
 const STEPS = ["Link bank", "Fund wallet", "Done"] as const;
 type Step = 0 | 1 | 2;
@@ -44,8 +49,8 @@ const LINK_POLL_MS = 5_000;
 /** Well past a normal link: offer a retry, which resumes from the last step. */
 const LINK_SLOW_MS = 5 * 60_000;
 
-/** The Unit sandbox account starts with $10,000.00 (application.yml). */
-const QUICK_AMOUNTS = ["1000", "2500", "5000", "10000"];
+/** Offered when the bank holds at least that much, plus "all of it". */
+const QUICK_AMOUNTS = [1000, 2500, 5000];
 const MAX_DEPOSIT = 1_000_000;
 const AMOUNT_PATTERN = /^\d+(\.\d{1,2})?$/;
 
@@ -254,7 +259,7 @@ function LinkBankStep({
             <span>
               <span className="block font-medium">Unit Sandbox Bank</span>
               <span className="block text-muted-foreground">
-                Checking, with $10,000.00 in practice money
+                Checking, opened with practice money
               </span>
             </span>
           </div>
@@ -291,6 +296,12 @@ function LinkBankStep({
 
 // ------------------------------------------------------------------ step 2
 
+/** A dollar amount as the input shows it: "5000" or "1234.56" (cents rounded down). */
+function toAmount(n: number): string {
+  const cents = Math.floor(n * 100);
+  return cents % 100 === 0 ? String(cents / 100) : (cents / 100).toFixed(2);
+}
+
 function validateAmount(raw: string): string | undefined {
   const value = raw.trim();
   if (!value) return "Enter an amount.";
@@ -310,17 +321,32 @@ function FundWalletStep({
   account: LinkedAccount;
   onFunded: (deposit: Deposit) => void;
 }) {
-  const [amount, setAmount] = useState("5000");
+  const balance = Number(account.bankBalance);
+  const quickAmounts = [
+    ...QUICK_AMOUNTS.filter((n) => n < balance).map(String),
+    ...(balance > 0 ? [toAmount(balance)] : []),
+  ];
+  // An attempt whose outcome was never learned. This step only renders after the
+  // linked account loads in the browser, so localStorage is available here.
+  const [resumed] = useState(() =>
+    typeof window === "undefined" ? undefined : loadPendingDeposit(account.id),
+  );
+  const [amount, setAmount] = useState(
+    () => resumed?.amount ?? toAmount(Math.min(5000, Math.max(balance, 0))),
+  );
   const [fieldError, setFieldError] = useState<string>();
-  const [formError, setFormError] = useState<string>();
+  const [formError, setFormError] = useState(() =>
+    resumed
+      ? `Your last deposit of ${formatMoney(resumed.amount)} did not finish.`
+      : undefined,
+  );
   const [busy, setBusy] = useState(false);
-  // One key per visit to this screen, reused on every retry, so a retry never moves
-  // money twice (TC008). Nothing is stored for a request the backend refuses, so the
-  // key stays valid when the amount is corrected.
-  const [idempotencyKey] = useState(() => crypto.randomUUID());
-  // After a broker failure the bank side already ran under this key; a retry must
-  // send the same amount or the backend refuses it (409).
-  const [locked, setLocked] = useState(false);
+  // Reused on every retry, so a retry never moves money twice (TC008). A request the
+  // backend refuses stores nothing, so the key stays valid when the amount is fixed.
+  const [idempotencyKey] = useState(() => resumed?.key ?? crypto.randomUUID());
+  // Once an attempt may have reached the bank, retries must send the same key and
+  // amount, even after a reload, so the amount is locked until it succeeds.
+  const [locked, setLocked] = useState(!!resumed);
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -330,19 +356,27 @@ function FundWalletStep({
     if (invalid) return;
 
     setBusy(true);
+    const sent = { key: idempotencyKey, amount: amount.trim() };
+    // Saved before sending: if the tab closes mid-request, the next visit resumes it
+    savePendingDeposit(account.id, sent);
     try {
       const deposit = await api.post<Deposit>(
         "/wallet/deposits",
-        { linkedAccountId: account.id, amount: amount.trim() },
-        { "Idempotency-Key": idempotencyKey },
+        { linkedAccountId: account.id, amount: sent.amount },
+        { "Idempotency-Key": sent.key },
       );
+      clearPendingDeposit(account.id);
       onFunded(deposit);
     } catch (e) {
-      if (e instanceof ApiError && e.fieldErrors?.amount) {
-        setFieldError(e.fieldErrors.amount);
+      if (e instanceof ApiError && e.status < 500) {
+        // Refused before any money moved (bad amount, unknown account): start clean
+        clearPendingDeposit(account.id);
+        setLocked(false);
+        if (e.fieldErrors?.amount) setFieldError(e.fieldErrors.amount);
+        else setFormError(e.message);
       } else {
-        if (e instanceof ApiError && e.code === "BROKER_ERROR") setLocked(true);
-        setFormError(errorMessage(e, "Could not reach the server. Try again."));
+        setLocked(true);
+        setFormError(errorMessage(e, "Could not reach the server."));
       }
       setBusy(false);
     }
@@ -388,7 +422,7 @@ function FundWalletStep({
               role="group"
               aria-label="Quick amounts"
             >
-              {QUICK_AMOUNTS.map((value) => (
+              {quickAmounts.map((value) => (
                 <Button
                   key={value}
                   type="button"
@@ -400,7 +434,9 @@ function FundWalletStep({
                     setFieldError(undefined);
                   }}
                 >
-                  {formatMoney(value).replace(".00", "")}
+                  {Number(value) === balance && quickAmounts.length > 1
+                    ? "All"
+                    : formatMoney(value).replace(".00", "")}
                 </Button>
               ))}
             </div>
