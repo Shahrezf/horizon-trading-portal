@@ -465,7 +465,10 @@ export interface components {
              * @description Where the data came from (NFR-05 fallback order is live, cache, snapshot, mock).
              *     `live` is a CoinGecko response still inside its cache TTL (2 min for prices, 10 min
              *     for candles). `cache` is the last good response, served because a refresh failed.
-             *     `mock` is generated data, served when CoinGecko failed and nothing was cached.
+             *     `snapshot` is the last good price list saved in the database (`price_snapshots`),
+             *     served when CoinGecko failed and nothing is cached in memory, e.g. after a restart
+             *     (prices only; candles have no snapshot). `mock` is generated data, served when
+             *     nothing else is available.
              * @enum {string}
              */
             source: "live" | "cache" | "snapshot" | "mock";

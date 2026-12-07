@@ -24,6 +24,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -33,9 +34,9 @@ import org.springframework.stereotype.Service;
 /**
  * Market data for every user from one shared cache (FR-05, NFR-05). CoinGecko is called at most
  * once per TTL for prices, and once per TTL per coin and range for candles, never per user. When a
- * call fails the last good data is served as {@code cache}; with nothing cached, {@code mock}. Data
- * older than {@code stale-after} is flagged stale, and mock data always is. Saved {@code
- * price_snapshots} will sit between cache and mock once T3 adds that table.
+ * call fails the last good data is served as {@code cache}; with nothing cached (e.g. after a
+ * restart), the prices saved in {@code price_snapshots} as {@code snapshot}; with none saved,
+ * {@code mock}. Data older than {@code stale-after} is flagged stale, and mock data always is.
  */
 @Service
 public class MarketService {
@@ -51,13 +52,19 @@ public class MarketService {
   private final CoinGeckoClient client;
   private final CoinGeckoProperties props;
   private final Clock clock;
+  private final PriceSnapshotStore snapshots;
   private final CachedSource<List<MarketRow>> markets;
   private final Map<String, CachedSource<List<CandleRow>>> ohlc = new ConcurrentHashMap<>();
 
-  public MarketService(CoinGeckoClient client, CoinGeckoProperties props, Clock clock) {
+  public MarketService(
+      CoinGeckoClient client,
+      CoinGeckoProperties props,
+      Clock clock,
+      PriceSnapshotStore snapshots) {
     this.client = client;
     this.props = props;
     this.clock = clock;
+    this.snapshots = snapshots;
     this.markets = new CachedSource<>("prices", props.marketsTtl());
   }
 
@@ -155,11 +162,17 @@ public class MarketService {
             key -> new CachedSource<>("candles " + key, props.ohlcTtl()));
     return source.get(
         () -> client.ohlc(asset.coinGeckoId(), days),
+        rows -> {},
+        Optional::empty,
         () -> MockMarketData.ohlc(asset, days, clock.instant()));
   }
 
   private Result<List<MarketRow>> loadMarkets() {
-    return markets.get(() -> client.markets(TrackedAsset.coinGeckoIds()), MockMarketData::markets);
+    return markets.get(
+        () -> client.markets(TrackedAsset.coinGeckoIds()),
+        this::saveSnapshot,
+        () -> snapshots.load().map(s -> new Timed<>(s.rows(), s.fetchedAt())),
+        MockMarketData::markets);
   }
 
   private static BigDecimal orPrice(BigDecimal value, MarketRow row) {
@@ -199,7 +212,19 @@ public class MarketService {
         spark);
   }
 
+  /** Keeps the last good price list in the database; a failure here never fails the request. */
+  private void saveSnapshot(List<MarketRow> rows) {
+    try {
+      snapshots.save(rows, clock.instant());
+    } catch (RuntimeException e) {
+      log.warn("Could not save price snapshot: {}", e.getMessage());
+    }
+  }
+
   record Result<T>(T value, Freshness freshness) {}
+
+  /** Data saved earlier, with when it was fetched. */
+  record Timed<T>(T value, Instant asOf) {}
 
   /**
    * One cached CoinGecko response. Synchronized so concurrent requests share a single upstream call
@@ -217,7 +242,11 @@ public class MarketService {
       this.ttl = ttl;
     }
 
-    synchronized Result<T> get(Supplier<T> fetch, Supplier<T> mock) {
+    synchronized Result<T> get(
+        Supplier<T> fetch,
+        Consumer<T> onFetched,
+        Supplier<Optional<Timed<T>>> saved,
+        Supplier<T> mock) {
       Instant now = clock.instant();
       if (value != null && !olderThan(fetchedAt, ttl, now)) {
         return new Result<>(value, freshness("live", fetchedAt, now));
@@ -229,6 +258,7 @@ public class MarketService {
           value = fetched;
           fetchedAt = now;
           failedAt = null;
+          onFetched.accept(fetched);
           return new Result<>(fetched, freshness("live", now, now));
         } catch (CoinGeckoException e) {
           failedAt = now;
@@ -238,7 +268,21 @@ public class MarketService {
       if (value != null) {
         return new Result<>(value, freshness("cache", fetchedAt, now));
       }
+      Optional<Timed<T>> snapshot = loadSaved(saved);
+      if (snapshot.isPresent()) {
+        return new Result<>(
+            snapshot.get().value(), freshness("snapshot", snapshot.get().asOf(), now));
+      }
       return new Result<>(mock.get(), new Freshness(true, "mock", now));
+    }
+
+    private Optional<Timed<T>> loadSaved(Supplier<Optional<Timed<T>>> saved) {
+      try {
+        return saved.get();
+      } catch (RuntimeException e) {
+        log.warn("Could not read saved {}: {}", label, e.getMessage());
+        return Optional.empty();
+      }
     }
 
     private Freshness freshness(String source, Instant asOf, Instant now) {
