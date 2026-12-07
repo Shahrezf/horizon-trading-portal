@@ -875,6 +875,8 @@ components:
             takes about 2 minutes to approve the ACH link, so a new link is usually PENDING
             first. The backend keeps checking in the background; poll this endpoint or
             /auth/me (onboarding.bankLinked) until it is ACTIVE.
+            FAILED means a provider failed part way (or a link was left PENDING with nothing
+            able to finish it). POST /bank/accounts again: it resumes from the last completed step.
         linkedAt: { type: string, format: date-time }
 
     # -------------------------------------------------------------- wallet
