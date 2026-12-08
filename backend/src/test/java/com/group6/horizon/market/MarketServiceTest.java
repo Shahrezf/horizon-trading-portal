@@ -16,9 +16,11 @@ import com.group6.horizon.common.ErrorCode;
 import com.group6.horizon.market.CoinGeckoClient.CandleRow;
 import com.group6.horizon.market.CoinGeckoClient.CoinGeckoException;
 import com.group6.horizon.market.CoinGeckoClient.MarketRow;
+import com.group6.horizon.market.CoinGeckoClient.PriceRow;
 import com.group6.horizon.market.dto.AssetDetail;
 import com.group6.horizon.market.dto.AssetList;
 import com.group6.horizon.market.dto.OhlcSeries;
+import com.group6.horizon.market.dto.PriceSeries;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Duration;
@@ -43,6 +45,7 @@ class MarketServiceTest {
           "x-cg-demo-api-key",
           Duration.ofMinutes(2),
           Duration.ofMinutes(10),
+          Duration.ofMinutes(3),
           Duration.ofMinutes(10),
           Duration.ofSeconds(30),
           Duration.ofSeconds(5));
@@ -220,6 +223,49 @@ class MarketServiceTest {
     assertThat(series.symbol()).isEqualTo("BTC");
     assertThat(series.candles().get(0).time()).isEqualTo(1_767_225_600L);
     assertThat(series.candles().get(0).close()).isEqualTo("65100.12");
+  }
+
+  @Test
+  void seriesUsesUnixSecondsAndIsCachedPerCoin() {
+    when(client.marketChart("bitcoin", 1))
+        .thenReturn(
+            List.of(
+                new PriceRow(1_762_171_200_000L, new BigDecimal("65000.123456789")),
+                new PriceRow(1_762_171_500_000L, new BigDecimal("65010"))));
+
+    PriceSeries first = service.getSeries("btc", 1);
+    clock.advance(Duration.ofMinutes(2));
+    PriceSeries second = service.getSeries("BTC", 1);
+
+    verify(client, times(1)).marketChart("bitcoin", 1);
+    assertThat(first.symbol()).isEqualTo("BTC");
+    assertThat(first.points()).extracting("time").containsExactly(1_762_171_200L, 1_762_171_500L);
+    assertThat(first.points()).extracting("price").containsExactly("65000.12", "65010.00");
+    assertThat(second.freshness().source()).isEqualTo("live");
+
+    clock.advance(Duration.ofMinutes(2));
+    service.getSeries("BTC", 1);
+    verify(client, times(2)).marketChart("bitcoin", 1);
+  }
+
+  @Test
+  void seriesOnlyOffersOneDay() {
+    assertThatThrownBy(() -> service.getSeries("BTC", 7))
+        .isInstanceOf(ApiException.class)
+        .extracting("code")
+        .isEqualTo(ErrorCode.VALIDATION_FAILED);
+    verify(client, never()).marketChart(anyString(), anyInt());
+  }
+
+  @Test
+  void seriesFallsBackToStaleMockDataWhenCoinGeckoIsDown() {
+    when(client.marketChart(anyString(), anyInt())).thenThrow(new CoinGeckoException("down", null));
+
+    PriceSeries series = service.getSeries("ETH", 1);
+
+    assertThat(series.freshness().stale()).isTrue();
+    assertThat(series.freshness().source()).isEqualTo("mock");
+    assertThat(series.points()).hasSizeGreaterThan(40);
   }
 
   @Test

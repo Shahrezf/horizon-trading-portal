@@ -12,6 +12,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.group6.horizon.market.CoinGeckoClient.CandleRow;
 import com.group6.horizon.market.CoinGeckoClient.CoinGeckoException;
 import com.group6.horizon.market.CoinGeckoClient.MarketRow;
+import com.group6.horizon.market.CoinGeckoClient.PriceRow;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.util.List;
@@ -40,6 +41,7 @@ class CoinGeckoClientTest {
             "x-cg-demo-api-key",
             Duration.ofMinutes(2),
             Duration.ofMinutes(10),
+            Duration.ofMinutes(3),
             Duration.ofMinutes(10),
             Duration.ofSeconds(30),
             Duration.ofSeconds(5));
@@ -98,6 +100,23 @@ class CoinGeckoClientTest {
     assertThat(candles).hasSize(1);
     assertThat(candles.get(0).time()).isEqualTo(1_767_225_600_000L);
     assertThat(candles.get(0).close()).isEqualByComparingTo("65100.25");
+  }
+
+  @Test
+  void marketChartReadsPricePairsExactly() {
+    server
+        .expect(requestTo(BASE + "/coins/bitcoin/market_chart?vs_currency=usd&days=1"))
+        .andRespond(
+            withSuccess(
+                "{\"prices\":[[1767225600000,65000.123456789],[1767225900000,65010]],"
+                    + "\"market_caps\":[],\"total_volumes\":[]}",
+                MediaType.APPLICATION_JSON));
+
+    List<PriceRow> rows = client.marketChart("bitcoin", 1);
+
+    assertThat(rows).hasSize(2);
+    assertThat(rows.get(0).time()).isEqualTo(1_767_225_600_000L);
+    assertThat(rows.get(0).price()).isEqualByComparingTo("65000.123456789");
   }
 
   @Test

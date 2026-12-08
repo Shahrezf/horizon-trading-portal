@@ -3,6 +3,7 @@ package com.group6.horizon.market;
 import com.group6.horizon.market.dto.AssetDetail;
 import com.group6.horizon.market.dto.AssetList;
 import com.group6.horizon.market.dto.OhlcSeries;
+import com.group6.horizon.market.dto.PriceSeries;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -28,6 +29,13 @@ public class MarketController {
   @GetMapping("/{symbol}")
   public AssetDetail getAsset(@PathVariable String symbol) {
     return market.getAsset(symbol);
+  }
+
+  /** About a point every 5 minutes over the last day, for the coin page's Live chart (F7). */
+  @GetMapping("/{symbol}/series")
+  public PriceSeries getAssetSeries(
+      @PathVariable String symbol, @RequestParam(defaultValue = "1") int days) {
+    return market.getSeries(symbol, days);
   }
 
   @GetMapping("/{symbol}/ohlc")

@@ -16,7 +16,7 @@ const POINTS = [
   {
     icon: CandlestickChartIcon,
     title: "Live market prices",
-    text: "Bitcoin, Ethereum and eight more coins, priced from CoinGecko.",
+    text: "Bitcoin, Ethereum and 28 more coins, priced from CoinGecko.",
   },
   {
     icon: ShieldCheckIcon,

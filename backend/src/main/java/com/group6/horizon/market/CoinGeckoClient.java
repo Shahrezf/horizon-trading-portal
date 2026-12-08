@@ -39,6 +39,9 @@ public class CoinGeckoClient {
   public record CandleRow(
       long time, BigDecimal open, BigDecimal high, BigDecimal low, BigDecimal close) {}
 
+  /** One {@code /market_chart} price; {@code time} is Unix milliseconds. */
+  public record PriceRow(long time, BigDecimal price) {}
+
   public static class CoinGeckoException extends RuntimeException {
     CoinGeckoException(String message, Throwable cause) {
       super(message, cause);
@@ -133,6 +136,25 @@ public class CoinGeckoClient {
               c.get(4).decimalValue()));
     }
     return candles;
+  }
+
+  /**
+   * Prices, oldest first, from {@code /market_chart}. For {@code days=1} CoinGecko gives a point
+   * about every 5 minutes, finer than the 30-minute candles (F7).
+   */
+  public List<PriceRow> marketChart(String id, int days) {
+    JsonNode root = get("/coins/{id}/market_chart?vs_currency=usd&days={days}", id, days);
+    JsonNode prices = root.path("prices");
+    if (!prices.isArray()) {
+      throw new CoinGeckoException("Unexpected /market_chart response", null);
+    }
+    List<PriceRow> rows = new ArrayList<>();
+    for (JsonNode p : prices) {
+      if (p.size() >= 2 && p.get(1).isNumber()) {
+        rows.add(new PriceRow(p.get(0).asLong(), p.get(1).decimalValue()));
+      }
+    }
+    return rows;
   }
 
   private JsonNode get(String uri, Object... vars) {

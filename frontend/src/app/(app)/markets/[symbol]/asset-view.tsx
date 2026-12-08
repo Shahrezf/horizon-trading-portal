@@ -7,7 +7,11 @@ import { ChangePill, trendColor } from "@/components/market/change-pill";
 import { CoinIcon } from "@/components/market/coin-icon";
 import { FreshnessBadge } from "@/components/market/freshness-badge";
 import { LoadError } from "@/components/market/load-error";
-import { PriceChart, rangeChange } from "@/components/market/price-chart";
+import {
+  PriceChart,
+  pointsChange,
+  rangeChange,
+} from "@/components/market/price-chart";
 import { RangeSwitcher } from "@/components/market/range-switcher";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -23,11 +27,14 @@ import { PositionCard } from "@/components/trade/position-card";
 import { TradePanel } from "@/components/trade/trade-panel";
 import {
   RANGES,
+  candlePoints,
   toChartNumber,
   useAsset,
   useOhlc,
+  useSeries,
   type AssetDetail,
-  type RangeDays,
+  type ChartRange,
+  type PricePoint,
 } from "@/lib/api/market";
 import { usePortfolio } from "@/lib/api/portfolio";
 import {
@@ -39,9 +46,13 @@ import {
 import { cn } from "@/lib/utils";
 
 export function AssetView({ symbol }: { symbol: string }) {
-  const [days, setDays] = useState<RangeDays>(7);
+  // Live first (F7): the last day, with each new price added as the asset poll brings it
+  const [range, setRange] = useState<ChartRange>("live");
+  const live = range === "live";
   const asset = useAsset(symbol);
-  const ohlc = useOhlc(symbol, days);
+  const ohlc = useOhlc(live ? null : symbol, live ? 1 : range);
+  const series = useSeries(live ? symbol : null);
+  const livePoints = useLivePoints(symbol, series.data?.points, asset.data);
   // Shared by the position card and the trade panel (FR-04)
   const portfolio = usePortfolio();
 
@@ -50,8 +61,21 @@ export function AssetView({ symbol }: { symbol: string }) {
   }
 
   const a = asset.data;
-  const change = ohlc.data ? rangeChange(ohlc.data.candles) : null;
-  const rangeLabel = RANGES.find((r) => r.days === days)?.label ?? "";
+  const chart = live ? series : ohlc;
+  const points = live
+    ? livePoints
+    : ohlc.data && candlePoints(ohlc.data.candles);
+  const change = live
+    ? livePoints
+      ? pointsChange(livePoints)
+      : null
+    : ohlc.data
+      ? rangeChange(ohlc.data.candles)
+      : null;
+  const rangeLabel = live
+    ? "Live"
+    : (RANGES.find((r) => r.days === range)?.label ?? "");
+  const paused = asset.data?.freshness.stale ?? false;
 
   return (
     <div className="flex flex-col gap-6">
@@ -73,7 +97,16 @@ export function AssetView({ symbol }: { symbol: string }) {
         <Card className="lg:col-span-2">
           <CardHeader className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <CardDescription>Price · {rangeLabel}</CardDescription>
+              <CardDescription className="flex items-center gap-1.5">
+                Price · {rangeLabel}
+                {live && !paused && (
+                  <span className="relative flex size-2" aria-hidden>
+                    <span className="absolute inline-flex size-full animate-ping rounded-full bg-gain opacity-60 motion-reduce:hidden" />
+                    <span className="relative inline-flex size-2 rounded-full bg-gain" />
+                  </span>
+                )}
+                {live && paused && <span>(paused, prices are stale)</span>}
+              </CardDescription>
               <div className="mt-1 flex items-baseline gap-2">
                 {change !== null ? (
                   <span
@@ -88,24 +121,25 @@ export function AssetView({ symbol }: { symbol: string }) {
                   <Skeleton className="h-6 w-16" />
                 )}
                 <span className="text-xs text-muted-foreground">
-                  over this range
+                  {live ? "over the last 24 hours" : "over this range"}
                 </span>
               </div>
             </div>
-            <RangeSwitcher value={days} onChange={setDays} />
+            <RangeSwitcher value={range} onChange={setRange} withLive />
           </CardHeader>
           <CardContent>
-            {ohlc.error && !ohlc.data ? (
+            {chart.error && !chart.data ? (
               <LoadError
-                error={ohlc.error}
-                onRetry={ohlc.reload}
+                error={chart.error}
+                onRetry={chart.reload}
                 what="the chart"
               />
             ) : (
               <PriceChart
-                candles={ohlc.data?.candles}
-                days={days}
-                loading={ohlc.loading}
+                key={`${symbol}-${range}`}
+                points={points}
+                loading={chart.loading}
+                live={live}
               />
             )}
           </CardContent>
@@ -119,6 +153,47 @@ export function AssetView({ symbol }: { symbol: string }) {
       </div>
     </div>
   );
+}
+
+/**
+ * The day of prices from the series, plus each new price the asset poll brings (about
+ * every 1 to 2 minutes, when the backend refreshes from CoinGecko). Stale prices are
+ * not added, so the line only moves on fresh data.
+ */
+function useLivePoints(
+  symbol: string,
+  series: PricePoint[] | undefined,
+  asset: AssetDetail | undefined,
+): PricePoint[] | undefined {
+  const [tail, setTail] = useState<{ symbol: string; points: PricePoint[] }>({
+    symbol,
+    points: [],
+  });
+  const [seen, setSeen] = useState<string>();
+
+  const price = asset?.symbol === symbol ? asset.price : undefined;
+  const asOf = asset?.freshness.asOf;
+  const key = `${symbol}|${asOf}|${price}`;
+  if (price && asOf && !asset?.freshness.stale && key !== seen) {
+    // Adjusting state while rendering, as React recommends for derived updates
+    setSeen(key);
+    const time = Math.floor(Date.parse(asOf) / 1000);
+    if (Number.isFinite(time)) {
+      const kept = tail.symbol === symbol ? tail.points : [];
+      const lastTime = kept.at(-1)?.time ?? 0;
+      if (time > lastTime) {
+        setTail({ symbol, points: [...kept, { time, price }].slice(-500) });
+      }
+    }
+  }
+
+  if (!series) return undefined;
+  const lastSeries = series.at(-1)?.time ?? 0;
+  const extra =
+    tail.symbol === symbol
+      ? tail.points.filter((p) => p.time > lastSeries)
+      : [];
+  return extra.length ? [...series, ...extra] : series;
 }
 
 function AssetHeader({
@@ -256,7 +331,7 @@ function UnknownCoin({ symbol }: { symbol: string }) {
         />
         <CardTitle>We don&apos;t list {symbol}</CardTitle>
         <CardDescription>
-          Horizon tracks ten major coins. Pick one from the markets list.
+          Horizon lists 30 major coins. Pick one from the markets list.
         </CardDescription>
       </CardHeader>
       <CardContent>

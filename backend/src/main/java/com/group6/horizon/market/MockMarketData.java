@@ -2,6 +2,7 @@ package com.group6.horizon.market;
 
 import com.group6.horizon.market.CoinGeckoClient.CandleRow;
 import com.group6.horizon.market.CoinGeckoClient.MarketRow;
+import com.group6.horizon.market.CoinGeckoClient.PriceRow;
 import java.math.BigDecimal;
 import java.math.MathContext;
 import java.math.RoundingMode;
@@ -48,6 +49,11 @@ final class MockMarketData {
               spark));
     }
     return rows;
+  }
+
+  /** A day of prices for the live chart (F7): the mock 1-day candles' closes. */
+  static List<PriceRow> series(TrackedAsset asset, Instant now) {
+    return ohlc(asset, 1, now).stream().map(c -> new PriceRow(c.time(), c.close())).toList();
   }
 
   static List<CandleRow> ohlc(TrackedAsset asset, int days, Instant now) {
