@@ -49,6 +49,13 @@ springdoc:
     enabled: ${API_DOCS_ENABLED:false}
 
 app:
+  # Optional demo account for presentations (off by default). See docs/setup/demo-account.md
+  demo:
+    enabled: ${DEMO_SEED_ENABLED:false}
+    email: ${DEMO_EMAIL:}
+    password: ${DEMO_PASSWORD:}
+    display-name: ${DEMO_DISPLAY_NAME:Demo Investor}
+    reset: ${DEMO_RESET:false}
   security:
     # true in every deployed environment; set SECURE_COOKIES=false only for plain-http local dev
     secure-cookies: ${SECURE_COOKIES:true}

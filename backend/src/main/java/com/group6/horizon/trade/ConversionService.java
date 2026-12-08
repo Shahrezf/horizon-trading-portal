@@ -61,7 +61,7 @@ public class ConversionService {
   public record ConversionResult(ConversionReceipt receipt, boolean created) {}
 
   /** A priced conversion. */
-  record Quote(
+  public record Quote(
       String fromSymbol,
       String toSymbol,
       BigDecimal fromQuantity,
@@ -270,7 +270,7 @@ public class ConversionService {
    * up (at least $0.01), and the To quantity down to 8 places, so a fraction of a cent or coin is
    * never created.
    */
-  static Quote price(ConversionRequest request, List<TradeQuote> quotes) {
+  public static Quote price(ConversionRequest request, List<TradeQuote> quotes) {
     TradeQuote a = quotes.get(0);
     TradeQuote b = quotes.get(1);
     boolean byAmount = request.amount() != null;
@@ -346,7 +346,7 @@ public class ConversionService {
   }
 
   /** Same conversion → same hash: SOL and sol, 0.5 and 0.50000000 are the same. */
-  static String requestHash(ConversionRequest request) {
+  public static String requestHash(ConversionRequest request) {
     String canonical =
         "CONVERT|"
             + symbol(request.fromSymbol())

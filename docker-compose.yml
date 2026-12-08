@@ -42,6 +42,11 @@ services:
       COINGECKO_BASE_URL: ${COINGECKO_BASE_URL:-http://wiremock:8080/coingecko/api/v3}
       # Emails go to Mailpit (http://localhost:8025) unless .env sets MAIL_PROVIDER=resend
       MAIL_PROVIDER: ${MAIL_PROVIDER:-smtp}
+      # Optional demo account (docs/setup/demo-account.md); off unless DEMO_SEED_ENABLED=true
+      DEMO_SEED_ENABLED: ${DEMO_SEED_ENABLED:-false}
+      DEMO_EMAIL: ${DEMO_EMAIL:-}
+      DEMO_PASSWORD: ${DEMO_PASSWORD:-}
+      DEMO_RESET: ${DEMO_RESET:-false}
       MAIL_HOST: mailpit
       MAIL_PORT: 1025
     ports:
