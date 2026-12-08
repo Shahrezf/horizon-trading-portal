@@ -36,8 +36,10 @@ that touch every page (theme, CAD), and the tour last.
   and their axes, quick amounts, the deposit limit, reviews and receipts. The ledger, trades and
   the sandbox bank stay in USD (wallet design unchanged). Plan for typed amounts: the user types
   CAD and the backend converts to USD with `BigDecimal` at the cached rate, which the review shows;
-  the receipt says the trade settled in USD and shows the rate. Confirm this part with Shahrez
-  before building G9, because it adds a currency field to the trade and deposit requests.
+  the receipt says the trade settled in USD and shows the rate. Typed CAD was confirmed by
+  Shahrez on Dec 8. It adds an optional `currency` field to the trade, conversion and deposit
+  requests and an `fxRate` to their replies. A stale or sample rate refuses CAD amounts
+  (409 `FX_RATE_STALE`). Onboarding stays in USD: it comes before Settings can be opened.
 - **G10 (tour):** use whichever option gives users the best result; a new package is fine.
 - **Later, not in this round:** the AI advisor (R2-18, its own plan and build later) and the
   R2-17 ideas. If picked later, a *practice reset* and *limit/stop orders* change the wallet/money

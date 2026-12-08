@@ -15,7 +15,8 @@ import {
   type Limits,
   type Unit,
 } from "@/lib/amounts";
-import { formatMoney, formatQuantity } from "@/lib/format";
+import { displayCurrency } from "@/lib/currency";
+import { formatAmount, formatMoney, formatQuantity } from "@/lib/format";
 
 // Controls shared by the Buy/Sell form and the Convert form (F2, F8).
 
@@ -26,7 +27,7 @@ export function validate(value: string, unit: Unit): string | undefined {
   const places = unit === "USD" ? 2 : 8;
   if (!new RegExp(`^\\d+(\\.\\d{0,${places}})?$`).test(v)) {
     return unit === "USD"
-      ? "Enter a dollar amount with up to 2 decimal places."
+      ? "Enter an amount with up to 2 decimal places."
       : "Enter a quantity with up to 8 decimal places.";
   }
   if (Number(v) <= 0) {
@@ -35,7 +36,7 @@ export function validate(value: string, unit: Unit): string | undefined {
       : "Quantity must be more than 0.";
   }
   if (unit === "USD" && Number(v) > 1_000_000) {
-    return "Amount can be at most $1,000,000.00.";
+    return `Amount can be at most ${formatAmount("1000000")}.`;
   }
   return undefined;
 }
@@ -79,7 +80,7 @@ export function AmountSlider({
   const valueText = !amount
     ? `${shown} percent`
     : buy
-      ? `${shown} percent, ${formatMoney(amount)}`
+      ? `${shown} percent, ${formatAmount(amount)}`
       : `${shown} percent, ${formatQuantity(amount)} ${symbol ?? ""}`.trim();
 
   function pick(p: number) {
@@ -165,9 +166,9 @@ export function QuickAmounts({
             className="figure h-7 px-2"
             disabled={disabled || !next}
             onClick={() => next && onChange(next)}
-            aria-label={`Add ${formatMoney(usd)}`}
+            aria-label={`Add ${formatAmount(usd)}`}
           >
-            +{formatMoney(usd).replace(".00", "")}
+            +{formatAmount(usd).replace(".00", "")}
           </Button>
         );
       })}
@@ -234,6 +235,27 @@ export function HeldLine({
       )}
     </p>
   );
+}
+
+/**
+ * On a review or receipt for an amount entered in CAD (G9): the rate it was converted at.
+ * Nothing for an amount entered in USD.
+ */
+export function FxRow({ fxRate }: { fxRate: string | null | undefined }) {
+  if (!fxRate) return null;
+  return (
+    <Row label="Exchange rate">
+      1 USD = {formatQuantity(fxRate)} CAD
+      <span className="block text-xs font-normal text-muted-foreground">
+        Entered in CAD, settled in USD
+      </span>
+    </Row>
+  );
+}
+
+/** The currency code for the amount box and its toggle: USD, or CAD while CAD is shown. */
+export function moneyCode() {
+  return displayCurrency();
 }
 
 export function Row({

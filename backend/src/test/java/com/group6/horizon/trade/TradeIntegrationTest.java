@@ -319,6 +319,82 @@ class TradeIntegrationTest {
     assertThat(jdbc.queryForObject("SELECT count(*) FROM trades", Integer.class)).isEqualTo(1);
   }
 
+  // ---------------------------------------------------------------- amounts in CAD (G9)
+
+  @Test
+  void anAmountInCadIsConvertedToUsdAndTheRateIsKept() throws Exception {
+    price("ETH", "3000.00", false);
+    when(market.tradeUsdToCad()).thenReturn(new BigDecimal("1.250000"));
+    UUID key = UUID.randomUUID();
+    String cad =
+        """
+        {"symbol": "ETH", "side": "BUY", "amount": "125.00", "currency": "CAD"}
+        """;
+
+    mvc.perform(
+            post("/api/v1/trades/preview")
+                .with(csrf())
+                .cookie(user)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(cad))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.total").value("100.00"))
+        .andExpect(jsonPath("$.fxRate").value("1.250000"));
+
+    String first =
+        trade(key, cad)
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.quantity").value("0.03333333"))
+            .andExpect(jsonPath("$.total").value("100.00"))
+            .andExpect(jsonPath("$.cashAfter").value("9900.00"))
+            .andExpect(jsonPath("$.fxRate").value("1.250000"))
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+    assertThat(jdbc.queryForObject("SELECT fx_rate FROM trades", BigDecimal.class))
+        .isEqualByComparingTo("1.25");
+
+    // A replay after the rate moves is still the original trade
+    when(market.tradeUsdToCad()).thenReturn(new BigDecimal("1.400000"));
+    String second =
+        trade(key, cad).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+    assertThat(json.readTree(second)).isEqualTo(json.readTree(first));
+
+    // The same number in USD is a different order
+    trade(
+            key,
+            """
+        {"symbol": "ETH", "side": "BUY", "amount": "125.00"}
+        """)
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("IDEMPOTENCY_KEY_REUSED"));
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM trades", Integer.class)).isEqualTo(1);
+  }
+
+  @Test
+  void ordersInUsdHaveNoRate() throws Exception {
+    trade(UUID.randomUUID(), buy("BTC", "0.01"))
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.fxRate").value(org.hamcrest.Matchers.nullValue()));
+    Mockito.verify(market, Mockito.never()).tradeUsdToCad();
+  }
+
+  @Test
+  void aStaleRatePausesOrdersInCad() throws Exception {
+    when(market.tradeUsdToCad())
+        .thenThrow(
+            new ApiException(
+                org.springframework.http.HttpStatus.CONFLICT, ErrorCode.FX_RATE_STALE, "stale"));
+    trade(
+            UUID.randomUUID(),
+            """
+        {"symbol": "BTC", "side": "BUY", "amount": "50.00", "currency": "CAD"}
+        """)
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("FX_RATE_STALE"));
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM trades", Integer.class)).isZero();
+  }
+
   // ---------------------------------------------------------------- concurrency and rollback
 
   @Test

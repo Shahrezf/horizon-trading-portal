@@ -242,9 +242,11 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * Change the display name (F5)
-         * @description Settings page. Same rules as at sign-up (trimmed, 1 to 50 characters). The email
-         *     cannot be changed. Audited as `PROFILE_UPDATED`.
+         * Change the display name or display currency (F5, G9)
+         * @description Settings page. Send either field or both; only those sent change. The display name
+         *     follows the sign-up rules (trimmed, 1 to 50 characters). `displayCurrency` shows
+         *     amounts in USD or CAD; money is always held in USD. The email cannot be changed.
+         *     Audited as `PROFILE_UPDATED`.
          */
         patch: operations["updateProfile"];
         trace?: never;
@@ -354,9 +356,31 @@ export interface paths {
          *     it, credits the wallet in Horizon's own ledger, so the cash is spendable in the
          *     same request. The Alpaca ACH transfer behind it is sent and followed in the
          *     background; if Alpaca refuses it, the credit is reversed. Provider calls carry
-         *     `Idempotency-Key`, so a retry never moves money twice.
+         *     `Idempotency-Key`, so a retry never moves money twice. An amount in CAD (G9) is
+         *     converted to USD first; a stale rate gives 409 `FX_RATE_STALE`.
          */
         post: operations["fundWallet"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/market/fx": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The USD to CAD rate (G9)
+         * @description CAD per 1 USD from CoinGecko, cached like the prices (same fallback order). Used to
+         *     show amounts in CAD and to convert amounts typed in CAD.
+         */
+        get: operations["getFxRate"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -805,7 +829,7 @@ export interface components {
              * @description Stable machine-readable code. The UI switches on this, not on `detail`.
              * @enum {string}
              */
-            code: "VALIDATION_FAILED" | "UNAUTHENTICATED" | "SESSION_REVOKED" | "INVALID_CREDENTIALS" | "EMAIL_TAKEN" | "EMAIL_ALREADY_VERIFIED" | "VERIFICATION_TOKEN_INVALID" | "VERIFICATION_TOKEN_EXPIRED" | "RESET_TOKEN_INVALID" | "RESET_TOKEN_EXPIRED" | "CSRF_INVALID" | "FORBIDDEN" | "NOT_FOUND" | "UNKNOWN_ASSET" | "ACCOUNT_NOT_FOUND" | "RATE_LIMITED" | "BANK_PROVIDER_ERROR" | "BROKER_ERROR" | "INSUFFICIENT_FUNDS" | "INSUFFICIENT_HOLDINGS" | "PRICE_STALE" | "IDEMPOTENCY_KEY_REUSED" | "DEMO_NOT_CONFIGURED" | "INTERNAL_ERROR";
+            code: "VALIDATION_FAILED" | "UNAUTHENTICATED" | "SESSION_REVOKED" | "INVALID_CREDENTIALS" | "EMAIL_TAKEN" | "EMAIL_ALREADY_VERIFIED" | "VERIFICATION_TOKEN_INVALID" | "VERIFICATION_TOKEN_EXPIRED" | "RESET_TOKEN_INVALID" | "RESET_TOKEN_EXPIRED" | "CSRF_INVALID" | "FORBIDDEN" | "NOT_FOUND" | "UNKNOWN_ASSET" | "ACCOUNT_NOT_FOUND" | "RATE_LIMITED" | "BANK_PROVIDER_ERROR" | "BROKER_ERROR" | "INSUFFICIENT_FUNDS" | "INSUFFICIENT_HOLDINGS" | "PRICE_STALE" | "FX_RATE_STALE" | "IDEMPOTENCY_KEY_REUSED" | "DEMO_NOT_CONFIGURED" | "INTERNAL_ERROR";
             /** @description Field name to message, only for VALIDATION_FAILED */
             fieldErrors?: {
                 [key: string]: string;
@@ -847,9 +871,16 @@ export interface components {
             /** Format: password */
             newPassword: string;
         };
+        /** @description At least one field. */
         UpdateProfileRequest: {
-            displayName: string;
+            displayName?: string;
+            displayCurrency?: components["schemas"]["DisplayCurrency"];
         };
+        /**
+         * @description The currency amounts are shown in (G9). Money is always held in USD.
+         * @enum {string}
+         */
+        DisplayCurrency: "USD" | "CAD";
         ChangePasswordRequest: {
             /** Format: password */
             currentPassword: string;
@@ -872,6 +903,7 @@ export interface components {
             /** @description False until the emailed link is opened. Route to /verify-email/sent while false. */
             emailVerified: boolean;
             onboarding: components["schemas"]["OnboardingStatus"];
+            displayCurrency: components["schemas"]["DisplayCurrency"];
         };
         OnboardingStatus: {
             bankLinked: boolean;
@@ -919,8 +951,15 @@ export interface components {
         DepositRequest: {
             /** Format: uuid */
             linkedAccountId: string;
-            /** @description Greater than 0.00 and at most 1000000.00 (TC009) */
+            /** @description Greater than 0.00 and at most 1000000.00 (TC009), in `currency` */
             amount: components["schemas"]["Money"];
+            /**
+             * @description The currency `amount` is in (G9), USD when left out. CAD is converted to USD at the cached
+             *     `/market/fx` rate, rounded down to the cent; the wallet always settles in USD.
+             *     A stale or sample rate is refused with 409 `FX_RATE_STALE`.
+             * @enum {string}
+             */
+            currency?: "USD" | "CAD";
         };
         Deposit: {
             /** Format: uuid */
@@ -940,6 +979,11 @@ export interface components {
             cashBalance: components["schemas"]["Money"];
             /** Format: date-time */
             createdAt: string;
+            /**
+             * @description CAD per 1 USD used to convert an amount entered in CAD (G9), or null when entered in USD
+             * @example 1.385000
+             */
+            fxRate: string | null;
         };
         AssetQuote: {
             /** @example BTC */
@@ -954,6 +998,18 @@ export interface components {
             sparkline?: components["schemas"]["Price"][];
             /** @description Market cap in USD, for sorting the markets list (F6). "0.00" when unknown. */
             marketCap: components["schemas"]["Money"];
+        };
+        FxRate: {
+            /** @example USD */
+            base: string;
+            /** @example CAD */
+            quote: string;
+            /**
+             * @description CAD per 1 USD, 6 decimal places. Display uses it as is; typed CAD converts at it.
+             * @example 1.385000
+             */
+            rate: string;
+            freshness: components["schemas"]["Freshness"];
         };
         AssetList: {
             assets: components["schemas"]["AssetQuote"][];
@@ -1015,8 +1071,15 @@ export interface components {
             side: components["schemas"]["Side"];
             /** @description Greater than 0 */
             quantity?: components["schemas"]["Quantity"];
-            /** @description Greater than 0.00 */
+            /** @description Greater than 0.00, in `currency` */
             amount?: components["schemas"]["Money"];
+            /**
+             * @description The currency `amount` is in (G9), USD when left out. CAD is converted to USD at the cached
+             *     `/market/fx` rate, rounded down to the cent; the wallet always settles in USD.
+             *     A stale or sample rate is refused with 409 `FX_RATE_STALE`.
+             * @enum {string}
+             */
+            currency?: "USD" | "CAD";
         };
         TradePreview: {
             symbol: string;
@@ -1033,6 +1096,11 @@ export interface components {
             holdingAfter: components["schemas"]["Quantity"];
             /** Format: date-time */
             priceAsOf: string;
+            /**
+             * @description CAD per 1 USD used to convert an amount entered in CAD (G9), or null when entered in USD
+             * @example 1.385000
+             */
+            fxRate: string | null;
         };
         TradeReceipt: {
             /** Format: uuid */
@@ -1054,6 +1122,11 @@ export interface components {
             conversionId: string | null;
             /** Format: date-time */
             executedAt: string;
+            /**
+             * @description CAD per 1 USD used to convert an amount entered in CAD (G9), or null when entered in USD
+             * @example 1.385000
+             */
+            fxRate: string | null;
         };
         TradeSummary: {
             /** Format: uuid */
@@ -1084,8 +1157,15 @@ export interface components {
             toSymbol: string;
             /** @description Greater than 0 */
             quantity?: components["schemas"]["Quantity"];
-            /** @description Greater than 0.00 */
+            /** @description Greater than 0.00, in `currency` */
             amount?: components["schemas"]["Money"];
+            /**
+             * @description The currency `amount` is in (G9), USD when left out. CAD is converted to USD at the cached
+             *     `/market/fx` rate, rounded down to the cent; the wallet always settles in USD.
+             *     A stale or sample rate is refused with 409 `FX_RATE_STALE`.
+             * @enum {string}
+             */
+            currency?: "USD" | "CAD";
         };
         ConversionPreview: {
             /** @example SOL */
@@ -1113,6 +1193,11 @@ export interface components {
             toHoldingAfter: components["schemas"]["Quantity"];
             /** Format: date-time */
             priceAsOf: string;
+            /**
+             * @description CAD per 1 USD used to convert an amount entered in CAD (G9), or null when entered in USD
+             * @example 1.385000
+             */
+            fxRate: string | null;
         };
         ConversionReceipt: {
             /** Format: uuid */
@@ -1146,6 +1231,11 @@ export interface components {
             buyTradeId: string;
             /** Format: date-time */
             executedAt: string;
+            /**
+             * @description CAD per 1 USD used to convert an amount entered in CAD (G9), or null when entered in USD
+             * @example 1.385000
+             */
+            fxRate: string | null;
         };
         TradePage: {
             items: components["schemas"]["TradeSummary"][];
@@ -1315,7 +1405,10 @@ export interface components {
                 "application/problem+json": components["schemas"]["ProblemDetail"];
             };
         };
-        /** @description Market data is stale, trading is paused until it refreshes (code `PRICE_STALE`, TC026) */
+        /**
+         * @description Market data is stale, trading is paused until it refreshes (code `PRICE_STALE`, TC026).
+         *     For an amount entered in CAD, the USD to CAD rate is stale (code `FX_RATE_STALE`, G9).
+         */
         PriceStale: {
             headers: {
                 [name: string]: unknown;
@@ -1872,6 +1965,27 @@ export interface operations {
             404: components["responses"]["NotFound"];
             409: components["responses"]["IdempotencyConflict"];
             502: components["responses"]["UpstreamError"];
+        };
+    };
+    getFxRate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The current rate */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FxRate"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
         };
     };
     listAssets: {

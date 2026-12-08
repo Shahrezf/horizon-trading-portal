@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.ObjectReader;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.List;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -155,6 +156,20 @@ public class CoinGeckoClient {
       }
     }
     return rows;
+  }
+
+  /**
+   * CAD per 1 USD (G9), from {@code /exchange_rates}, which prices every currency in BTC: the CAD
+   * value divided by the USD value.
+   */
+  public BigDecimal usdToCad() {
+    JsonNode rates = get("/exchange_rates").path("rates");
+    BigDecimal usd = decimal(rates.path("usd"), "value");
+    BigDecimal cad = decimal(rates.path("cad"), "value");
+    if (usd == null || cad == null || usd.signum() <= 0 || cad.signum() <= 0) {
+      throw new CoinGeckoException("Unexpected /exchange_rates response", null);
+    }
+    return cad.divide(usd, Fx.RATE_SCALE, RoundingMode.HALF_UP);
   }
 
   private JsonNode get(String uri, Object... vars) {

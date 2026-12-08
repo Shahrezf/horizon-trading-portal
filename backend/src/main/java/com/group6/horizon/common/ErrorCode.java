@@ -27,6 +27,7 @@ public enum ErrorCode {
   INSUFFICIENT_FUNDS,
   INSUFFICIENT_HOLDINGS,
   PRICE_STALE,
+  FX_RATE_STALE, // an amount typed in CAD while the USD to CAD rate is stale (G9)
   IDEMPOTENCY_KEY_REUSED,
   DEMO_NOT_CONFIGURED, // admin demo reset without DEMO_EMAIL / DEMO_PASSWORD
   INTERNAL_ERROR

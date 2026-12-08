@@ -2,6 +2,7 @@ package com.group6.horizon.auth.dto;
 
 import com.group6.horizon.auth.Role;
 import com.group6.horizon.auth.User;
+import com.group6.horizon.market.Currency;
 import java.util.UUID;
 
 /** docs/openapi.yaml CurrentUser. */
@@ -11,7 +12,8 @@ public record CurrentUserResponse(
     String displayName,
     Role role,
     boolean emailVerified,
-    OnboardingStatus onboarding) {
+    OnboardingStatus onboarding,
+    Currency displayCurrency) {
 
   public static CurrentUserResponse from(User user, OnboardingStatus onboarding) {
     return new CurrentUserResponse(
@@ -20,6 +22,7 @@ public record CurrentUserResponse(
         user.getDisplayName(),
         user.getRole(),
         user.isEmailVerified(),
-        onboarding);
+        onboarding,
+        user.getDisplayCurrency());
   }
 }

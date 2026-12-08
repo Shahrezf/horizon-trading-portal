@@ -357,10 +357,12 @@ paths:
     patch:
       tags: [auth]
       operationId: updateProfile
-      summary: Change the display name (F5)
+      summary: Change the display name or display currency (F5, G9)
       description: |
-        Settings page. Same rules as at sign-up (trimmed, 1 to 50 characters). The email
-        cannot be changed. Audited as `PROFILE_UPDATED`.
+        Settings page. Send either field or both; only those sent change. The display name
+        follows the sign-up rules (trimmed, 1 to 50 characters). `displayCurrency` shows
+        amounts in USD or CAD; money is always held in USD. The email cannot be changed.
+        Audited as `PROFILE_UPDATED`.
       security:
         - csrfToken: []
       requestBody:
@@ -496,7 +498,8 @@ paths:
         it, credits the wallet in Horizon's own ledger, so the cash is spendable in the
         same request. The Alpaca ACH transfer behind it is sent and followed in the
         background; if Alpaca refuses it, the credit is reversed. Provider calls carry
-        `Idempotency-Key`, so a retry never moves money twice.
+        `Idempotency-Key`, so a retry never moves money twice. An amount in CAD (G9) is
+        converted to USD first; a stale rate gives 409 `FX_RATE_STALE`.
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
       security:
@@ -526,6 +529,22 @@ paths:
         "502": { $ref: "#/components/responses/UpstreamError" }
 
   # ---------------------------------------------------------------- market
+  /api/v1/market/fx:
+    get:
+      tags: [market]
+      operationId: getFxRate
+      summary: The USD to CAD rate (G9)
+      description: |
+        CAD per 1 USD from CoinGecko, cached like the prices (same fallback order). Used to
+        show amounts in CAD and to convert amounts typed in CAD.
+      responses:
+        "200":
+          description: The current rate
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FxRate" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
   /api/v1/market/assets:
     get:
       tags: [market]
@@ -1097,7 +1116,9 @@ components:
         application/problem+json:
           schema: { $ref: "#/components/schemas/ProblemDetail" }
     PriceStale:
-      description: Market data is stale, trading is paused until it refreshes (code `PRICE_STALE`, TC026)
+      description: |
+        Market data is stale, trading is paused until it refreshes (code `PRICE_STALE`, TC026).
+        For an amount entered in CAD, the USD to CAD rate is stale (code `FX_RATE_STALE`, G9).
       content:
         application/problem+json:
           schema: { $ref: "#/components/schemas/ProblemDetail" }
@@ -1216,6 +1237,7 @@ components:
             - INSUFFICIENT_FUNDS
             - INSUFFICIENT_HOLDINGS
             - PRICE_STALE
+            - FX_RATE_STALE
             - IDEMPOTENCY_KEY_REUSED
             - DEMO_NOT_CONFIGURED
             - INTERNAL_ERROR
@@ -1284,9 +1306,14 @@ components:
         newPassword: { type: string, minLength: 8, maxLength: 128, format: password }
     UpdateProfileRequest:
       type: object
-      required: [displayName]
+      description: At least one field.
       properties:
         displayName: { type: string, minLength: 1, maxLength: 50 }
+        displayCurrency: { $ref: "#/components/schemas/DisplayCurrency" }
+    DisplayCurrency:
+      type: string
+      enum: [USD, CAD]
+      description: The currency amounts are shown in (G9). Money is always held in USD.
     ChangePasswordRequest:
       type: object
       required: [currentPassword, newPassword]
@@ -1301,7 +1328,7 @@ components:
         password: { type: string, minLength: 1, maxLength: 128 }
     CurrentUser:
       type: object
-      required: [id, email, displayName, role, emailVerified, onboarding]
+      required: [id, email, displayName, role, emailVerified, onboarding, displayCurrency]
       properties:
         id: { type: string, format: uuid }
         email: { type: string, format: email }
@@ -1313,6 +1340,7 @@ components:
           type: boolean
           description: False until the emailed link is opened. Route to /verify-email/sent while false.
         onboarding: { $ref: "#/components/schemas/OnboardingStatus" }
+        displayCurrency: { $ref: "#/components/schemas/DisplayCurrency" }
     OnboardingStatus:
       type: object
       required: [bankLinked, walletFunded, complete]
@@ -1376,10 +1404,17 @@ components:
         amount:
           allOf:
             - $ref: "#/components/schemas/Money"
-          description: Greater than 0.00 and at most 1000000.00 (TC009)
+          description: Greater than 0.00 and at most 1000000.00 (TC009), in `currency`
+        currency:
+          type: string
+          enum: [USD, CAD]
+          description: |
+            The currency `amount` is in (G9), USD when left out. CAD is converted to USD at the cached
+            `/market/fx` rate, rounded down to the cent; the wallet always settles in USD.
+            A stale or sample rate is refused with 409 `FX_RATE_STALE`.
     Deposit:
       type: object
-      required: [id, linkedAccountId, amount, status, cashBalance, createdAt]
+      required: [id, linkedAccountId, amount, status, cashBalance, createdAt, fxRate]
       properties:
         id: { type: string, format: uuid }
         linkedAccountId: { type: string, format: uuid }
@@ -1397,6 +1432,11 @@ components:
             - $ref: "#/components/schemas/Money"
           description: Wallet cash after the deposit
         createdAt: { type: string, format: date-time }
+        fxRate:
+          type: string
+          nullable: true
+          description: CAD per 1 USD used to convert an amount entered in CAD (G9), or null when entered in USD
+          example: "1.385000"
 
     # -------------------------------------------------------------- market
     AssetQuote:
@@ -1419,6 +1459,17 @@ components:
           allOf:
             - $ref: "#/components/schemas/Money"
           description: Market cap in USD, for sorting the markets list (F6). "0.00" when unknown.
+    FxRate:
+      type: object
+      required: [base, quote, rate, freshness]
+      properties:
+        base: { type: string, example: USD }
+        quote: { type: string, example: CAD }
+        rate:
+          type: string
+          description: CAD per 1 USD, 6 decimal places. Display uses it as is; typed CAD converts at it.
+          example: "1.385000"
+        freshness: { $ref: "#/components/schemas/Freshness" }
     AssetList:
       type: object
       required: [assets, freshness]
@@ -1499,10 +1550,17 @@ components:
         amount:
           allOf:
             - $ref: "#/components/schemas/Money"
-          description: Greater than 0.00
+          description: Greater than 0.00, in `currency`
+        currency:
+          type: string
+          enum: [USD, CAD]
+          description: |
+            The currency `amount` is in (G9), USD when left out. CAD is converted to USD at the cached
+            `/market/fx` rate, rounded down to the cent; the wallet always settles in USD.
+            A stale or sample rate is refused with 409 `FX_RATE_STALE`.
     TradePreview:
       type: object
-      required: [symbol, side, quantity, price, total, cashAfter, holdingAfter, priceAsOf]
+      required: [symbol, side, quantity, price, total, cashAfter, holdingAfter, priceAsOf, fxRate]
       properties:
         symbol: { type: string }
         side: { $ref: "#/components/schemas/Side" }
@@ -1520,9 +1578,14 @@ components:
           description: Wallet cash after this trade
         holdingAfter: { $ref: "#/components/schemas/Quantity" }
         priceAsOf: { type: string, format: date-time }
+        fxRate:
+          type: string
+          nullable: true
+          description: CAD per 1 USD used to convert an amount entered in CAD (G9), or null when entered in USD
+          example: "1.385000"
     TradeReceipt:
       type: object
-      required: [id, symbol, side, quantity, price, total, cashAfter, holdingAfter, fee, conversionId, executedAt]
+      required: [id, symbol, side, quantity, price, total, cashAfter, holdingAfter, fee, conversionId, executedAt, fxRate]
       properties:
         id: { type: string, format: uuid }
         symbol: { type: string }
@@ -1545,6 +1608,11 @@ components:
           format: uuid
           description: The conversion this trade is a leg of (F8), or null for a plain buy or sell.
         executedAt: { type: string, format: date-time }
+        fxRate:
+          type: string
+          nullable: true
+          description: CAD per 1 USD used to convert an amount entered in CAD (G9), or null when entered in USD
+          example: "1.385000"
     TradeSummary:
       type: object
       required: [id, symbol, side, quantity, price, total, fee, conversionId, executedAt]
@@ -1581,10 +1649,17 @@ components:
         amount:
           allOf:
             - $ref: "#/components/schemas/Money"
-          description: Greater than 0.00
+          description: Greater than 0.00, in `currency`
+        currency:
+          type: string
+          enum: [USD, CAD]
+          description: |
+            The currency `amount` is in (G9), USD when left out. CAD is converted to USD at the cached
+            `/market/fx` rate, rounded down to the cent; the wallet always settles in USD.
+            A stale or sample rate is refused with 409 `FX_RATE_STALE`.
     ConversionPreview:
       type: object
-      required: [fromSymbol, toSymbol, fromQuantity, toQuantity, fromPrice, toPrice, rate, proceeds, feePercent, fee, fromHoldingAfter, toHoldingAfter, priceAsOf]
+      required: [fromSymbol, toSymbol, fromQuantity, toQuantity, fromPrice, toPrice, rate, proceeds, feePercent, fee, fromHoldingAfter, toHoldingAfter, priceAsOf, fxRate]
       properties:
         fromSymbol: { type: string, example: SOL }
         toSymbol: { type: string, example: BTC }
@@ -1614,9 +1689,14 @@ components:
         fromHoldingAfter: { $ref: "#/components/schemas/Quantity" }
         toHoldingAfter: { $ref: "#/components/schemas/Quantity" }
         priceAsOf: { type: string, format: date-time }
+        fxRate:
+          type: string
+          nullable: true
+          description: CAD per 1 USD used to convert an amount entered in CAD (G9), or null when entered in USD
+          example: "1.385000"
     ConversionReceipt:
       type: object
-      required: [id, fromSymbol, toSymbol, fromQuantity, toQuantity, fromPrice, toPrice, rate, proceeds, feePercent, fee, fromHoldingAfter, toHoldingAfter, sellTradeId, buyTradeId, executedAt]
+      required: [id, fromSymbol, toSymbol, fromQuantity, toQuantity, fromPrice, toPrice, rate, proceeds, feePercent, fee, fromHoldingAfter, toHoldingAfter, sellTradeId, buyTradeId, executedAt, fxRate]
       properties:
         id: { type: string, format: uuid }
         fromSymbol: { type: string, example: SOL }
@@ -1649,6 +1729,11 @@ components:
         sellTradeId: { type: string, format: uuid }
         buyTradeId: { type: string, format: uuid }
         executedAt: { type: string, format: date-time }
+        fxRate:
+          type: string
+          nullable: true
+          description: CAD per 1 USD used to convert an amount entered in CAD (G9), or null when entered in USD
+          example: "1.385000"
     TradePage:
       type: object
       required: [items, page, size, totalItems]

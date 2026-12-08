@@ -137,8 +137,16 @@ public class AuthService {
   @Transactional
   public CurrentUserResponse updateProfile(
       UUID userId, UpdateProfileRequest request, ClientInfo client) {
+    if (request.displayName() == null && request.displayCurrency() == null) {
+      throw ApiException.invalidField("displayName", "Nothing to change.");
+    }
     User user = users.findById(userId).orElseThrow(AuthService::unauthenticated);
-    user.rename(request.displayName().trim());
+    if (request.displayName() != null) {
+      user.rename(request.displayName().trim());
+    }
+    if (request.displayCurrency() != null) {
+      user.showAmountsIn(request.displayCurrency());
+    }
     users.saveAndFlush(user);
     audit.record(AuditEvent.PROFILE_UPDATED, userId, Map.of(), client.ip());
     return view(user);

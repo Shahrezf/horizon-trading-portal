@@ -5,6 +5,7 @@ import com.group6.horizon.audit.AuditLogService;
 import com.group6.horizon.common.ApiException;
 import com.group6.horizon.common.ErrorCode;
 import com.group6.horizon.market.Decimals;
+import com.group6.horizon.market.Fx;
 import com.group6.horizon.market.MarketService;
 import com.group6.horizon.market.TradeQuote;
 import com.group6.horizon.trade.dto.ConversionPreview;
@@ -101,7 +102,8 @@ public class ConversionService {
   /** The conversion review: what it would do now. Nothing is saved. */
   public ConversionPreview preview(UUID userId, ConversionRequest request) {
     validate(request);
-    Quote quote = price(request, freshQuotes(request));
+    BigDecimal fx = fxRate(request);
+    Quote quote = price(inUsd(request, fx), freshQuotes(request));
     BigDecimal heldFrom = held(userId, quote.fromSymbol());
     BigDecimal heldTo = held(userId, quote.toSymbol());
     checkHeld(quote, heldFrom);
@@ -118,7 +120,8 @@ public class ConversionService {
         Decimals.money(quote.fee()),
         quantity(heldFrom.subtract(quote.fromQuantity())),
         quantity(heldTo.add(quote.toQuantity())),
-        quote.priceAsOf());
+        quote.priceAsOf(),
+        Fx.rate(fx));
   }
 
   /** Executes a conversion. 201 when new, 200 when the key is replayed. */
@@ -134,8 +137,9 @@ public class ConversionService {
 
     ConversionResult result;
     try {
-      Quote quote = price(request, freshQuotes(request));
-      result = transaction.execute(tx -> executeLocked(userId, idempotencyKey, hash, quote));
+      BigDecimal fx = fxRate(request);
+      Quote quote = price(inUsd(request, fx), freshQuotes(request));
+      result = transaction.execute(tx -> executeLocked(userId, idempotencyKey, hash, quote, fx));
     } catch (ApiException e) {
       if (AUDITED_REJECTIONS.contains(e.getCode())) {
         rejected(userId, request, e, clientIp);
@@ -169,7 +173,7 @@ public class ConversionService {
   }
 
   private ConversionResult executeLocked(
-      UUID userId, UUID idempotencyKey, String hash, Quote quote) {
+      UUID userId, UUID idempotencyKey, String hash, Quote quote, BigDecimal fx) {
     trades
         .lockUser(userId)
         .orElseThrow(
@@ -202,9 +206,9 @@ public class ConversionService {
     BigDecimal toAfter = heldTo.add(quote.toQuantity());
     BigDecimal cash = ledger.cash(userId);
 
-    Conversion conversion =
-        conversions.saveAndFlush(
-            new Conversion(userId, idempotencyKey, hash, quote, fromAfter, toAfter));
+    Conversion entered = new Conversion(userId, idempotencyKey, hash, quote, fromAfter, toAfter);
+    entered.enteredInCad(fx);
+    Conversion conversion = conversions.saveAndFlush(entered);
     Trade sell =
         trades.save(
             Trade.conversionLeg(
@@ -337,6 +341,19 @@ public class ConversionService {
     }
   }
 
+  /** The USD to CAD rate for a conversion entered in CAD (G9), or null for USD. */
+  private BigDecimal fxRate(ConversionRequest request) {
+    return request.enteredInCad() ? market.tradeUsdToCad() : null;
+  }
+
+  /** The conversion with a CAD amount converted to USD; unchanged otherwise (G9). */
+  static ConversionRequest inUsd(ConversionRequest request, BigDecimal fx) {
+    if (fx == null || request.amount() == null) {
+      return request;
+    }
+    return request.withUsdAmount(Fx.toUsd(request.amount(), fx));
+  }
+
   private void rejected(UUID userId, ConversionRequest request, ApiException e, String clientIp) {
     Map<String, Object> detail = new LinkedHashMap<>();
     detail.put("from", symbol(request.fromSymbol()));
@@ -355,7 +372,8 @@ public class ConversionService {
             + "|"
             + plain(request.quantity())
             + "|"
-            + plain(request.amount());
+            + plain(request.amount())
+            + (request.enteredInCad() ? "|CAD" : "");
     try {
       byte[] digest =
           MessageDigest.getInstance("SHA-256").digest(canonical.getBytes(StandardCharsets.UTF_8));
@@ -396,7 +414,8 @@ public class ConversionService {
         quantity(c.getToHoldingAfter()),
         sellId,
         buyId,
-        c.getExecutedAt());
+        c.getExecutedAt(),
+        Fx.rate(c.getFxRate()));
   }
 
   /** One From coin in To coins, before the fee, to 10 significant digits. Display only. */

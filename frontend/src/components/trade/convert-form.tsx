@@ -25,7 +25,7 @@ import {
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import type { Limits, Unit } from "@/lib/amounts";
+import { COIN_PLACES, type Limits, type Unit } from "@/lib/amounts";
 import { ApiError } from "@/lib/api/client";
 import { useMarketAssets, type AssetDetail } from "@/lib/api/market";
 import type { Portfolio } from "@/lib/api/portfolio";
@@ -37,11 +37,19 @@ import {
 } from "@/lib/api/trade";
 import type { ApiState } from "@/lib/api/use-api";
 import { CONVERSION_FEE_PERCENT, estimateConversion } from "@/lib/conversion";
-import { formatClock, formatMoney, formatQuantity } from "@/lib/format";
+import { enteredCurrency, toEntered } from "@/lib/currency";
+import {
+  formatAmount,
+  formatClock,
+  formatMoney,
+  formatQuantity,
+} from "@/lib/format";
 import { cn } from "@/lib/utils";
 import {
   AmountSlider,
+  FxRow,
   HeldLine,
+  moneyCode,
   QuickAmounts,
   Row,
   validate,
@@ -100,18 +108,21 @@ export function ConvertForm({
   const stale = market.data?.freshness.stale ?? asset?.freshness.stale ?? false;
   const nothingHeld = portfolio.data !== undefined && holdings.length === 0;
   const disabled = !fromSymbol || !toQuote || stale || busy;
+  // Prices in the currency amounts are typed in: USD, or CAD while CAD is shown (G9)
+  const fromPrice = toEntered(fromQuote?.price, COIN_PLACES);
   const limits: Limits = {
     side: "SELL",
     cash: undefined,
     held,
-    price: fromQuote?.price,
+    price: fromPrice,
   };
   const estimate = estimateConversion(
     unit,
     value,
-    fromQuote?.price,
-    toQuote?.price,
+    fromPrice,
+    toEntered(toQuote?.price, COIN_PLACES),
   );
+  const money = moneyCode();
   const canFlip = heldSymbols.includes(toSymbol);
 
   function clearMessages() {
@@ -136,7 +147,7 @@ export function ConvertForm({
     const v = value.trim();
     const request: ConversionRequest =
       unit === "USD"
-        ? { fromSymbol, toSymbol, amount: v }
+        ? { fromSymbol, toSymbol, amount: v, ...enteredCurrency() }
         : { fromSymbol, toSymbol, quantity: v };
     setBusy(true);
     try {
@@ -237,7 +248,7 @@ export function ConvertForm({
           <div className="flex items-center justify-between gap-2">
             <FieldLabel htmlFor="convert-value">
               {unit === "USD"
-                ? "Amount to convert (USD)"
+                ? `Amount to convert (${money})`
                 : `Quantity (${fromSymbol ?? "coins"})`}
             </FieldLabel>
             <ToggleGroup
@@ -253,7 +264,7 @@ export function ConvertForm({
               }}
               aria-label="Convert in dollars or coins"
             >
-              <ToggleGroupItem value="USD">USD</ToggleGroupItem>
+              <ToggleGroupItem value="USD">{money}</ToggleGroupItem>
               <ToggleGroupItem value="COIN">
                 {fromSymbol ?? "Coin"}
               </ToggleGroupItem>
@@ -278,10 +289,10 @@ export function ConvertForm({
             {estimate?.ok ? (
               <>
                 ≈ {formatQuantity(estimate.toQuantity)} {toSymbol} after the{" "}
-                {formatMoney(estimate.fee)} fee
+                {formatAmount(estimate.fee)} fee
               </>
             ) : estimate ? (
-              "Too small to convert after the $0.01 minimum fee."
+              `Too small to convert after the ${formatAmount("0.01")} minimum fee.`
             ) : (
               `A ${CONVERSION_FEE_PERCENT}% fee applies. Priced at live prices when you review.`
             )}
@@ -441,6 +452,7 @@ function ConversionReview({
           <Row label={`${b} after`}>
             {formatQuantity(preview.toHoldingAfter)} {b}
           </Row>
+          <FxRow fxRate={preview.fxRate} />
         </dl>
 
         <p className="text-xs text-muted-foreground">

@@ -77,6 +77,10 @@ public class Conversion {
   @Column(name = "executed_at", nullable = false, updatable = false)
   private Instant executedAt;
 
+  /** USD to CAD rate used when this was entered in CAD (G9, V11); null when entered in USD. */
+  @Column(name = "fx_rate", precision = 12, scale = 6, updatable = false)
+  private BigDecimal fxRate;
+
   protected Conversion() {}
 
   Conversion(
@@ -161,5 +165,14 @@ public class Conversion {
 
   public Instant getExecutedAt() {
     return executedAt;
+  }
+
+  /** Records that the amount was typed in CAD and converted at this rate (G9). */
+  void enteredInCad(BigDecimal usdToCad) {
+    this.fxRate = usdToCad;
+  }
+
+  public BigDecimal getFxRate() {
+    return fxRate;
   }
 }

@@ -1,0 +1,14 @@
+{
+  "request": { "method": "GET", "urlPath": "/coingecko/api/v3/exchange_rates" },
+  "response": {
+    "status": 200,
+    "headers": { "Content-Type": "application/json" },
+    "jsonBody": {
+      "rates": {
+        "btc": { "name": "Bitcoin", "unit": "BTC", "value": 1.0, "type": "crypto" },
+        "usd": { "name": "US Dollar", "unit": "$", "value": 100000.0, "type": "fiat" },
+        "cad": { "name": "Canadian Dollar", "unit": "CA$", "value": 138500.0, "type": "fiat" }
+      }
+    }
+  }
+}

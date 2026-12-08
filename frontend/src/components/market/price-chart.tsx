@@ -23,7 +23,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { toChartNumber, type Candle, type PricePoint } from "@/lib/api/market";
 import type { Domain } from "@/lib/chart-zoom";
-import { formatPrice } from "@/lib/format";
+import { formatAxisMoney, formatPrice } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 type Point = { time: number; price: number; priceText: string };
@@ -326,13 +326,6 @@ function LivePriceLabel({
   );
 }
 
-const axisMoney = new Intl.NumberFormat("en-US", {
-  style: "currency",
-  currency: "USD",
-  notation: "compact",
-  maximumSignificantDigits: 4,
-});
-
 function compact(v: number) {
-  return v >= 1 ? axisMoney.format(v) : `$${v.toPrecision(3)}`;
+  return formatAxisMoney(v, "price");
 }

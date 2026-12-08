@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -24,6 +25,7 @@ import com.group6.horizon.auth.CookieService;
 import com.group6.horizon.bank.AlpacaClient.AlpacaException;
 import com.group6.horizon.bank.UnitClient.UnitException;
 import com.group6.horizon.mail.RecordingEmailSender;
+import com.group6.horizon.market.MarketService;
 import com.group6.horizon.wallet.DepositService;
 import jakarta.servlet.http.Cookie;
 import java.math.BigDecimal;
@@ -43,6 +45,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
@@ -74,6 +77,7 @@ class BankingIntegrationTest {
 
   @MockitoBean private UnitClient unit;
   @MockitoBean private AlpacaClient alpaca;
+  @MockitoSpyBean private MarketService market;
 
   @DynamicPropertySource
   static void authKey(DynamicPropertyRegistry registry) {
@@ -318,6 +322,39 @@ class BankingIntegrationTest {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.cashBalance").value("500.00"))
         .andExpect(jsonPath("$.buyingPower").value("500.00"));
+  }
+
+  @Test
+  void anAmountInCadIsDepositedInUsd() throws Exception {
+    // G9: CA$690.00 at 1.38 is $500.00; the wallet and both providers only see USD
+    doReturn(new BigDecimal("1.380000")).when(market).tradeUsdToCad();
+    Cookie user = signUp("ada@example.com");
+    String accountId = link(user);
+    UUID key = UUID.randomUUID();
+
+    mvc.perform(
+            post("/api/v1/wallet/deposits")
+                .with(csrf())
+                .cookie(user)
+                .header("Idempotency-Key", key.toString())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    """
+                    {"linkedAccountId": "%s", "amount": "690.00", "currency": "CAD"}
+                    """
+                        .formatted(accountId)))
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.amount").value("500.00"))
+        .andExpect(jsonPath("$.cashBalance").value("500.00"))
+        .andExpect(jsonPath("$.fxRate").value("1.380000"));
+
+    verify(alpaca, times(1)).createAchDeposit(ALPACA_ID, "rel-1", new BigDecimal("500.00"), key);
+    assertThat(jdbc.queryForObject("SELECT fx_rate FROM deposits", BigDecimal.class))
+        .isEqualByComparingTo("1.38");
+    // The same number in USD is a different deposit
+    fund(user, key, accountId, "690.00")
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("IDEMPOTENCY_KEY_REUSED"));
   }
 
   @Test

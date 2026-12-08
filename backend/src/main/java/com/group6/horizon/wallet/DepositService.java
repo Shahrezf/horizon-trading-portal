@@ -10,6 +10,8 @@ import com.group6.horizon.bank.BrokerageService;
 import com.group6.horizon.bank.UserLocks;
 import com.group6.horizon.common.ApiException;
 import com.group6.horizon.common.ErrorCode;
+import com.group6.horizon.market.Fx;
+import com.group6.horizon.market.MarketService;
 import com.group6.horizon.wallet.dto.DepositRequest;
 import com.group6.horizon.wallet.dto.DepositResponse;
 import com.group6.horizon.wallet.dto.WalletResponse;
@@ -57,6 +59,7 @@ public class DepositService {
   private final BrokerageService brokerage;
   private final UserLocks locks;
   private final AuditLogService audit;
+  private final MarketService market;
 
   public DepositService(
       DepositRepository deposits,
@@ -64,13 +67,15 @@ public class DepositService {
       BankLinkService banks,
       BrokerageService brokerage,
       UserLocks locks,
-      AuditLogService audit) {
+      AuditLogService audit,
+      MarketService market) {
     this.deposits = deposits;
     this.ledger = ledger;
     this.banks = banks;
     this.brokerage = brokerage;
     this.locks = locks;
     this.audit = audit;
+    this.market = market;
   }
 
   public DepositResult fund(
@@ -108,11 +113,15 @@ public class DepositService {
 
     Deposit deposit = existing;
     if (deposit == null) {
-      if (banks.balanceOf(bank).compareTo(request.amount()) < 0) {
+      // G9: an amount typed in CAD is converted to USD at the cached rate; the wallet stays USD
+      BigDecimal fx = request.enteredInCad() ? market.tradeUsdToCad() : null;
+      BigDecimal amount = fx == null ? request.amount() : Fx.toUsd(request.amount(), fx);
+      if (banks.balanceOf(bank).compareTo(amount) < 0) {
         throw ApiException.invalidField("amount", "That is more than your bank balance.");
       }
-      deposit =
-          deposits.save(new Deposit(userId, bank.getId(), request.amount(), idempotencyKey, hash));
+      Deposit entered = new Deposit(userId, bank.getId(), amount, idempotencyKey, hash);
+      entered.enteredInCad(fx);
+      deposit = deposits.save(entered);
     }
 
     // Step 1: Unit. A failure here leaves no money moved, so a new deposit is not kept
@@ -214,13 +223,17 @@ public class DepositService {
         WalletResponse.money(d.getAmount()),
         d.getStatus().name(),
         WalletResponse.money(cash),
-        d.getCreatedAt());
+        d.getCreatedAt(),
+        Fx.rate(d.getFxRate()));
   }
 
   /** Same account and same amount (500 and 500.00 are the same) → same hash. */
   static String requestHash(DepositRequest request) {
     String canonical =
-        request.linkedAccountId() + "|" + request.amount().stripTrailingZeros().toPlainString();
+        request.linkedAccountId()
+            + "|"
+            + request.amount().stripTrailingZeros().toPlainString()
+            + (request.enteredInCad() ? "|CAD" : "");
     try {
       byte[] digest =
           MessageDigest.getInstance("SHA-256").digest(canonical.getBytes(StandardCharsets.UTF_8));
