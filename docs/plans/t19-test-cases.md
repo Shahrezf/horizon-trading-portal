@@ -1,7 +1,7 @@
 # T19: run the v1 test cases and update traceability (#46)
 
-**Status:** in progress. New cases TC032 to TC043 confirmed by Shahrez on Dec 7 and written in
-`docs/testing/test-report.md`. Prepared Dec 7, 2026, after feedback round 1 (F1 to F8) and the demo
+**Status:** run on Dec 7; results in `docs/testing/test-report.md` (in review). New cases TC032
+to TC043 confirmed by Shahrez on Dec 7 and written there. Prepared Dec 7, 2026, after feedback round 1 (F1 to F8) and the demo
 account (#123) were merged.
 
 **Done when (from #46):** every v1 test case has a recorded result, and the traceability table is
