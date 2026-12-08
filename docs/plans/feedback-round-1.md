@@ -4,24 +4,27 @@ Written Dec 7, 2026, after T18, before T19. Every item below is feasible. None c
 money rules in CLAUDE.md except item 5, which extends the trade engine (its design is written up
 below).
 
-**Status:** Shahrez approved the build order on Dec 7. Nothing is built yet. Start at F1.
+**Status:** Shahrez approved the build order on Dec 7. F1 is merged (#116). On Dec 7 he chose to
+bundle the remaining steps: F2 alone, then F3 + F4 + F5 in one branch, then F6 + F7 in one branch.
+F8 waits for a design review.
 
 ## Build order (approved)
 
-Work top to bottom, one step at a time: one issue, one branch, one PR per step. Run the CI checks in
+Work top to bottom, one bundle at a time: one branch and one PR per bundle, with one commit per
+step inside it (each with its own step and FR IDs) and every issue closed by the PR. Run the CI checks in
 CLAUDE.md for every area the step touches. Merge only when Shahrez says so, after CI is green
 (squash, delete the branch). Then sync `main` and rebuild the local backend before the next step.
 
 | Step | Issue | Branch | Feedback item | Size |
 |---|---|---|---|---|
-| F1 | #105 | `feature/F1-coin-position-card` | 4. Your position on the coin page | S |
+| F1 | #105 | `feature/F1-coin-position-card` (merged, #116) | 4. Your position on the coin page | S |
 | F2 | #106 | `feature/F2-trade-slider-quick-amounts` | 3. Slider + 6. quick-amount buttons, plus Vitest | S–M |
-| F3 | #107 | `feature/F3-login-rate-limit` | Extra: rate-limit failed logins | S |
-| F4 | #108 | `feature/F4-forgot-password` | 8. Forgot password (V8) | M |
-| F5 | #109 | `feature/F5-account-settings` | 7. Settings page | M |
-| F6 | #110 | `feature/F6-thirty-coins` | 1. 30 coins, markets search and sort | M |
-| F7 | #111 | `feature/F7-live-chart-zoom` | 2. Live chart view and zoom | M |
-| F8 | #112 | `feature/F8-coin-conversion` | 5. Coin-to-coin conversion (V9) | L |
+| F3 | #107 | `feature/F3-F5-auth-and-settings` | Extra: rate-limit failed logins | S |
+| F4 | #108 | same branch as F3 | 8. Forgot password (V8) | M |
+| F5 | #109 | same branch as F3 | 7. Settings page | M |
+| F6 | #110 | `feature/F6-F7-markets-and-live-chart` | 1. 30 coins, markets search and sort | M |
+| F7 | #111 | same branch as F6 | 2. Live chart view and zoom | M |
+| F8 | #112 | `feature/F8-coin-conversion` | 5. Coin-to-coin conversion (V9), after a design review | L |
 | later | #113 | `feature/F9-transaction-history` | Extra: full transaction history page | M |
 | later | #114 | `feature/F10-realized-pnl` | Extra: realized P&L | M |
 
