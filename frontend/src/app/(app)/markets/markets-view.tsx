@@ -115,7 +115,12 @@ export function MarketsView() {
 
       <Card className="gap-0 py-0">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3">
-          <h2 className="font-semibold">All coins</h2>
+          <div>
+            <h2 className="font-semibold">All coins</h2>
+            <p className="text-sm text-muted-foreground">
+              Select a coin to see its chart and trade it.
+            </p>
+          </div>
           <div className="relative w-full sm:w-64">
             <SearchIcon
               aria-hidden
@@ -216,7 +221,7 @@ function MarketRow({ asset, rank }: { asset: AssetQuote; rank: number }) {
   const href = `/markets/${asset.symbol}`;
   const down = isNegative(asset.change24hPercent);
   return (
-    <TableRow className="group relative">
+    <TableRow className="group relative cursor-pointer">
       <TableCell className="pl-4 text-right text-muted-foreground figure">
         {rank}
       </TableCell>
@@ -259,7 +264,7 @@ function MarketRow({ asset, rank }: { asset: AssetQuote; rank: number }) {
       <TableCell className="pr-4 text-muted-foreground">
         <ChevronRightIcon
           aria-hidden
-          className="size-4 transition-transform group-hover:translate-x-0.5"
+          className="size-4 transition-transform group-hover:translate-x-0.5 group-hover:text-primary"
         />
       </TableCell>
     </TableRow>
