@@ -418,10 +418,11 @@ export interface paths {
         };
         /**
          * Total portfolio value at the end of each day, for the performance chart (FR-04)
-         * @description One point per UTC day for the last 30 days, starting the day the wallet was first
-         *     funded (empty before that). Rebuilt from the ledger and the trades: cash up to that
-         *     day plus coins held then, priced at that day's last close. Today's point uses the
-         *     live price, so it matches `GET /portfolio`.
+         * @description One point per day in the user's time zone (`tz`, UTC when left out) for the last
+         *     30 days, starting the day the wallet was first funded (empty before that). Rebuilt
+         *     from the ledger and the trades: cash up to that day's local midnight plus coins
+         *     held then, priced at the last close before it. Today's point uses the live price,
+         *     so it matches `GET /portfolio`.
          */
         get: operations["getPortfolioHistory"];
         put?: never;
@@ -1493,7 +1494,14 @@ export interface operations {
     };
     getPortfolioHistory: {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description The browser's IANA time zone name, from
+                 *     `Intl.DateTimeFormat().resolvedOptions().timeZone`. Fixed offsets such as
+                 *     `+05:00` are refused.
+                 */
+                tz?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -1509,6 +1517,7 @@ export interface operations {
                     "application/json": components["schemas"]["PortfolioHistory"];
                 };
             };
+            400: components["responses"]["ValidationError"];
             401: components["responses"]["Unauthorized"];
         };
     };

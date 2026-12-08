@@ -22,6 +22,7 @@ import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.Map;
 import java.util.TreeMap;
@@ -163,6 +164,43 @@ class PortfolioIntegrationTest {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.points.length()").value(PortfolioService.HISTORY_DAYS))
         .andExpect(jsonPath("$.points[29].value").value("10000.00"));
+  }
+
+  @Test
+  void historyDaysFollowTheUsersTimeZone() throws Exception {
+    // 23:00 UTC is already the next day in Kiritimati (UTC+14), 14 hours ahead
+    ZoneId zone = ZoneId.of("Pacific/Kiritimati");
+    Instant funded =
+        LocalDate.now(ZoneOffset.UTC).minusDays(3).atTime(23, 0).toInstant(ZoneOffset.UTC);
+    deposit("10000.00", funded);
+
+    LocalDate firstLocalDay = LocalDate.ofInstant(funded, zone);
+    LocalDate today = LocalDate.now(zone);
+    int days = (int) (today.toEpochDay() - firstLocalDay.toEpochDay()) + 1;
+
+    mvc.perform(get("/api/v1/portfolio/history").param("tz", zone.getId()).cookie(user))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.points.length()").value(days))
+        .andExpect(jsonPath("$.points[0].date").value(firstLocalDay.toString()))
+        .andExpect(jsonPath("$.points[0].value").value("10000.00"))
+        .andExpect(jsonPath("$.points[" + (days - 1) + "].date").value(today.toString()));
+
+    // Without tz the days are UTC, so the first point is the UTC funding day
+    mvc.perform(get("/api/v1/portfolio/history").cookie(user))
+        .andExpect(status().isOk())
+        .andExpect(
+            jsonPath("$.points[0].date")
+                .value(LocalDate.ofInstant(funded, ZoneOffset.UTC).toString()));
+  }
+
+  @Test
+  void historyRefusesAnUnknownTimeZone() throws Exception {
+    for (String tz : new String[] {"Mars/Olympus", "+05:00", "UTC'; DROP TABLE users"}) {
+      mvc.perform(get("/api/v1/portfolio/history").param("tz", tz).cookie(user))
+          .andExpect(status().isBadRequest())
+          .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+          .andExpect(jsonPath("$.fieldErrors.tz").value("Unknown time zone."));
+    }
   }
 
   @Test
