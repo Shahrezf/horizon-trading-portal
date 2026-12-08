@@ -82,15 +82,16 @@ The slow glowing green dot (`components/market/freshness-badge.tsx`) feels gener
 
 Change the "Browse markets" button to "Make a trade" (it still goes to Markets).
 
-### R2-8. More ranges and zoom on Portfolio performance (M to L)
+### R2-8. 7D, 1M and 3M ranges and zoom on Portfolio performance (M)
 
-Today the chart shows one point per day for up to 30 days, with no range switch and no zoom.
+**Decided Dec 8:** daily ranges only, with no 1D or Live view. Today the chart shows one point per
+day for up to 30 days, with no range switch and no zoom.
 
-- Add the same range switch as the price charts: 1D, 7D, 1M, 3M, and later 1Y and All.
-- 7D, 1M and 3M: daily points from the existing `/portfolio/history` (raise the 30-day cap).
-- 1D (hourly or finer): needs intraday prices. The backend can value holdings with the 24-hour
-  series it already fetches for the Live chart (`/market/assets/{symbol}/series`). This is the L part.
-- Reuse the zoom from the price chart (drag, buttons, reset).
+- Add a range switch with 7D, 1M and 3M, the same control as the price charts but without Live
+  or 1D.
+- All three use the daily points from the existing `/portfolio/history`. Raise its 30-day cap to
+  90 days and update `PortfolioIntegrationTest.historyCoversAtMostThirtyDays`.
+- Reuse the zoom from the price chart: drag, buttons and reset.
 
 ### R2-9. Easier-to-read holdings table (S)
 
@@ -105,19 +106,18 @@ The app is dark only. Add a Theme setting (Light, Dark, System) in Settings and 
 using `next-themes` (shadcn's approach). The work is checking every page and chart color in light
 mode, including chart colors that are hard-coded.
 
-### R2-11. Show prices in CAD (M)
+### R2-11. Show prices in CAD, for display only (M)
 
-**Is it easy?** Fairly, if it is display only. Money stays in USD in the ledger, the trades and
-the sandbox bank. Show CAD by converting at display time:
+**Decided Dec 8:** CAD is a display setting only. Money stays in USD in the ledger, the trades and
+the sandbox bank, and amounts are converted when they are shown.
 
 - Get the USD to CAD rate from CoinGecko (it can price in CAD, or use its exchange-rate data),
-  cached like the other prices.
-- Every amount goes through `formatMoney` in `lib/format.ts` (used in 14 files), so add a
-  currency setting that it reads.
-- Receipts and order reviews must still say the trade settles in USD, and show the rate used.
-- Charts, quick amounts (+$10) and the deposit limit need care.
-
-Making CAD the real account currency (a CAD ledger) is much bigger and is not recommended.
+  and cache it like the other prices.
+- Almost every amount goes through `formatMoney` in `lib/format.ts` (used in 14 files). Add a
+  currency setting (USD or CAD) that it reads, saved on the user or in the browser.
+- Order reviews and receipts still say the trade settles in USD, and they show the rate used.
+- Typed amounts, quick amounts (+$10), the deposit limit and chart axes stay in USD, or say
+  "USD" plainly. Decide which when building.
 
 ## D. Admin
 
@@ -182,19 +182,40 @@ For Shahrez to pick from; none of these are agreed.
 
 ## G. AI advisor estimate (R2-18)
 
-**A quick, simple version takes about 1 to 2 days.** That gives a chat box that answers questions
-about coins and investing basics. It is not personalized advice.
+### Option 1: the most basic version, a direct call to Gemini (about half a day to 1 day)
 
-- **AI service (about half a day):** the FastAPI stub already has `POST /v1/explain`. Make it call
-  an LLM API with a fixed system prompt: educational only, no buy or sell recommendations, always
-  ends with the not-financial-advice line (NFR-08). Add a 5-second timeout and a fallback answer.
-  The API key goes in an environment variable on Render, never in the frontend.
-- **Backend (about half a day):** `POST /api/v1/advisor/ask` in Spring Boot calls the AI service
-  (the T17 contract). It needs a session and CSRF, a per-user rate limit, and an audit row per
-  question (FR-11, NFR-09). It can pass the coin's current price so answers use live data.
-- **Frontend (about half a day):** an AI Advisor page with a text box, the answers and the
-  disclaimer, plus "Ask about BTC" from a coin page.
-- **Tests:** a few backend tests with the AI service mocked; this also covers TC018, TC019,
-  TC020 and TC027, which are "Not in v1" today.
+A plain Q&A box: the user asks a general question about coins or investing and gets one answer.
+There is no chat memory and no personal advice.
 
-A cheap, fast model is enough for this. Cost per question is small, but set a daily cap per user.
+- **Backend (about 2 to 3 hours):** a new `advisor` package with
+  `POST /api/v1/advisor/ask {question}`. It calls the Gemini API over HTTP using Spring's
+  `RestClient`, with a fixed system prompt. The prompt says to explain only, never tell the user to
+  buy or sell, and keep answers short. The backend:
+  - Adds the not-financial-advice line to every answer (NFR-08).
+  - Caps questions at about 500 characters.
+  - Uses a 5-second timeout, then returns "The advisor is unavailable right now".
+  - Allows about 20 questions per user per day.
+  - Writes an `ADVISOR_QUESTION` audit row (FR-11) with the user and the question length, not
+    the text.
+
+  The key goes in `GEMINI_API_KEY` on Render and in `.env.example` as a placeholder. Never send
+  the user's name, email or balances to Gemini.
+- **Frontend (about 2 hours):** the AI Advisor page (today a "v2" placeholder) gets a text box,
+  the answer, the disclaimer, and three example questions to click.
+- **Tests (about 1 hour):** backend tests with the Gemini call mocked: an answer, a timeout, the
+  daily limit, and the session and CSRF checks. These let TC018, TC019, TC020 and TC027 run
+  instead of being "Not in v1".
+- **Contract:** add the endpoint to `docs/openapi.yaml` and run `npm run gen:api`.
+
+This skips the FastAPI service. `ai-service` is not deployed yet (`AI_SERVICE_URL` is "later" in
+`docs/setup/deployment.md`), so calling Gemini from Spring Boot avoids a second Render service.
+The trade-off: T17 (the Spring Boot to FastAPI contract) stays a stub. Moving the call into
+`ai-service` later is a small change behind the same endpoint.
+
+Before building, check Gemini's current free-tier limits and data terms. Free tiers may use
+prompts to improve the model, which is another reason to send only the question.
+
+### Option 2: through the FastAPI service (about 1 to 2 days)
+
+The same feature, but `ai-service` calls Gemini and Spring Boot calls `ai-service` (T17). It
+needs a second service deployed on Render, so it takes longer to set up.
