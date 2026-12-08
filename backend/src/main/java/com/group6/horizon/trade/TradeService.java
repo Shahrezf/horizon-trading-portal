@@ -63,7 +63,7 @@ public class TradeService {
   public record TradeResult(TradeReceipt receipt, boolean created) {}
 
   /** A priced order: what would be bought or sold, at what price, for how much cash. */
-  record Fill(
+  public record Fill(
       String symbol,
       Side side,
       BigDecimal quantity,
@@ -72,7 +72,7 @@ public class TradeService {
       String priceSource,
       Instant priceAsOf) {
 
-    boolean buy() {
+    public boolean buy() {
       return side == Side.BUY;
     }
   }
@@ -252,7 +252,7 @@ public class TradeService {
    * down for a sell, so a fraction of a cent is never created. Orders worth under a cent are
    * refused.
    */
-  static Fill price(TradeRequest request, TradeQuote quote) {
+  public static Fill price(TradeRequest request, TradeQuote quote) {
     BigDecimal price = quote.price();
     boolean byAmount = request.amount() != null;
     BigDecimal quantity =
@@ -316,7 +316,7 @@ public class TradeService {
   }
 
   /** Same order → same hash: BTC and btc, 0.5 and 0.50000000 are the same. */
-  static String requestHash(TradeRequest request) {
+  public static String requestHash(TradeRequest request) {
     String canonical =
         request.symbol().trim().toUpperCase(Locale.ROOT)
             + "|"
