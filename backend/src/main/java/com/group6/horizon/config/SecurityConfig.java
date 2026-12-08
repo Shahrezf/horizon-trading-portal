@@ -103,6 +103,8 @@ public class SecurityConfig {
                   .permitAll()
                   .requestMatchers(HttpMethod.POST, PUBLIC_POST)
                   .permitAll();
+              // Admin tools (FR-12). A trader gets 403, audited as FORBIDDEN (TC028)
+              auth.requestMatchers("/api/v1/admin/**").hasRole("ADMIN");
               if (apiDocsEnabled) {
                 auth.requestMatchers(HttpMethod.GET, API_DOCS).permitAll();
               }

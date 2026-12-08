@@ -2,7 +2,7 @@ package com.group6.horizon.audit;
 
 /**
  * {@code audit_log.event_type} values. Auth slice of T16, banking (T11), trades (T13), conversions
- * (F8).
+ * (F8), admin (FR-12).
  */
 public enum AuditEvent {
   LOGIN_FAILED,
@@ -33,5 +33,10 @@ public enum AuditEvent {
   TRADE_REJECTED,
   /** Coin-to-coin conversion (F8). */
   CONVERSION_EXECUTED,
-  CONVERSION_REJECTED
+  CONVERSION_REJECTED,
+  /** ADMIN_EMAILS gave an account the ADMIN role, or took it away (FR-12). */
+  ADMIN_ROLE_GRANTED,
+  ADMIN_ROLE_REVOKED,
+  /** An admin rebuilt the demo account from the admin page (FR-12). */
+  ADMIN_DEMO_RESET
 }

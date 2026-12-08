@@ -672,6 +672,67 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/audit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Audit log, newest first (FR-12, TC021)
+         * @description Trade, security and admin events from `audit_log`. ADMIN role only; anyone else
+         *     gets 403 `FORBIDDEN`, which is itself audited (TC028).
+         */
+        get: operations["getAuditLog"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/demo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whether the demo account can be reset (FR-12) */
+        get: operations["getDemoStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/demo/reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Rebuild the demo account with fresh history (FR-12, NFR-03)
+         * @description Deletes the demo account and builds it again with 30 days of history ending
+         *     today. Its refresh sessions are deleted with it, so anyone signed in as the demo
+         *     user is signed out. Nothing else is touched. Audited as `ADMIN_DEMO_RESET`.
+         *     Takes a few seconds (it reads CoinGecko price history).
+         */
+        post: operations["resetDemo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -743,7 +804,7 @@ export interface components {
              * @description Stable machine-readable code. The UI switches on this, not on `detail`.
              * @enum {string}
              */
-            code: "VALIDATION_FAILED" | "UNAUTHENTICATED" | "SESSION_REVOKED" | "INVALID_CREDENTIALS" | "EMAIL_TAKEN" | "EMAIL_ALREADY_VERIFIED" | "VERIFICATION_TOKEN_INVALID" | "VERIFICATION_TOKEN_EXPIRED" | "RESET_TOKEN_INVALID" | "RESET_TOKEN_EXPIRED" | "CSRF_INVALID" | "FORBIDDEN" | "NOT_FOUND" | "UNKNOWN_ASSET" | "ACCOUNT_NOT_FOUND" | "RATE_LIMITED" | "BANK_PROVIDER_ERROR" | "BROKER_ERROR" | "INSUFFICIENT_FUNDS" | "INSUFFICIENT_HOLDINGS" | "PRICE_STALE" | "IDEMPOTENCY_KEY_REUSED" | "INTERNAL_ERROR";
+            code: "VALIDATION_FAILED" | "UNAUTHENTICATED" | "SESSION_REVOKED" | "INVALID_CREDENTIALS" | "EMAIL_TAKEN" | "EMAIL_ALREADY_VERIFIED" | "VERIFICATION_TOKEN_INVALID" | "VERIFICATION_TOKEN_EXPIRED" | "RESET_TOKEN_INVALID" | "RESET_TOKEN_EXPIRED" | "CSRF_INVALID" | "FORBIDDEN" | "NOT_FOUND" | "UNKNOWN_ASSET" | "ACCOUNT_NOT_FOUND" | "RATE_LIMITED" | "BANK_PROVIDER_ERROR" | "BROKER_ERROR" | "INSUFFICIENT_FUNDS" | "INSUFFICIENT_HOLDINGS" | "PRICE_STALE" | "IDEMPOTENCY_KEY_REUSED" | "DEMO_NOT_CONFIGURED" | "INTERNAL_ERROR";
             /** @description Field name to message, only for VALIDATION_FAILED */
             fieldErrors?: {
                 [key: string]: string;
@@ -1123,6 +1184,45 @@ export interface components {
             /** @description Tickers in the order they were added */
             symbols: string[];
         };
+        /**
+         * @description `audit_log.event_type`
+         * @enum {string}
+         */
+        AuditEventType: "LOGIN_FAILED" | "LOGIN_RATE_LIMITED" | "CSRF_REJECTED" | "FORBIDDEN" | "REFRESH_REUSE" | "LOGOUT" | "LOGOUT_ALL" | "PROFILE_UPDATED" | "PASSWORD_CHANGED" | "PASSWORD_CHANGE_FAILED" | "EMAIL_VERIFICATION_SENT" | "EMAIL_VERIFIED" | "EMAIL_VERIFICATION_FAILED" | "PASSWORD_RESET_REQUESTED" | "PASSWORD_RESET" | "PASSWORD_RESET_FAILED" | "BANK_LINKED" | "DEPOSIT_COMPLETED" | "DEPOSIT_FAILED" | "TRADE_EXECUTED" | "TRADE_REJECTED" | "CONVERSION_EXECUTED" | "CONVERSION_REJECTED" | "ADMIN_ROLE_GRANTED" | "ADMIN_ROLE_REVOKED" | "ADMIN_DEMO_RESET";
+        AuditEntry: {
+            /** Format: int64 */
+            id: number;
+            /** Format: date-time */
+            createdAt: string;
+            eventType: components["schemas"]["AuditEventType"];
+            /** @description The account involved; null when unknown (e.g. a CSRF reject) or deleted */
+            userEmail?: string | null;
+            ip?: string | null;
+            /** @description Event details as recorded (path, symbol, amount, reason and so on) */
+            detail: {
+                [key: string]: unknown;
+            };
+        };
+        AuditPage: {
+            items: components["schemas"]["AuditEntry"][];
+            page: number;
+            size: number;
+            /** Format: int64 */
+            totalItems: number;
+        };
+        DemoStatus: {
+            /** @description DEMO_EMAIL and DEMO_PASSWORD are set, so a reset can run */
+            configured: boolean;
+            email?: string | null;
+            /** @description The demo account is in the database now */
+            exists: boolean;
+        };
+        DemoResetResult: {
+            email: string;
+            trades: number;
+            conversions: number;
+            cashBalance: components["schemas"]["Money"];
+        };
         PortfolioHistory: {
             points: components["schemas"]["PortfolioPoint"][];
         };
@@ -1161,6 +1261,15 @@ export interface components {
         };
         /** @description Not signed in or session expired (code `UNAUTHENTICATED`). Try refresh once, then go to /login. */
         Unauthorized: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["ProblemDetail"];
+            };
+        };
+        /** @description Signed in but not an admin (code `FORBIDDEN`). Logged as a FORBIDDEN security event (TC028). */
+        Forbidden: {
             headers: {
                 [name: string]: unknown;
             };
@@ -2251,6 +2360,87 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["CsrfInvalid"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    getAuditLog: {
+        parameters: {
+            query?: {
+                /** @description Only rows of this event type */
+                type?: components["schemas"]["AuditEventType"];
+                page?: number;
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of audit rows */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditPage"];
+                };
+            };
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    getDemoStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Demo account status */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DemoStatus"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    resetDemo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The rebuilt demo account */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DemoResetResult"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description DEMO_EMAIL and DEMO_PASSWORD are not set (code `DEMO_NOT_CONFIGURED`) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
         };
     };
 }

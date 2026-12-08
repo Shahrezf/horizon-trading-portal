@@ -35,8 +35,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.core.annotation.Order;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
@@ -53,11 +53,13 @@ import org.springframework.transaction.support.TransactionTemplate;
  * and the rows are the same ones a live trade writes: trades, ledger entries, conversions and
  * holdings. Portfolio history, P&L and the receipts then work as for any user.
  *
- * <p>Runs once at startup in one transaction. An existing account with the demo email is left alone
- * unless {@code DEMO_RESET=true}, which deletes and rebuilds that one account.
+ * <p>Runs once at startup in one transaction when enabled. An existing account with the demo email
+ * is left alone unless {@code DEMO_RESET=true}, which deletes and rebuilds that one account. An
+ * admin can also rebuild it from the admin page ({@link #rebuild}, FR-12) whenever DEMO_EMAIL and
+ * DEMO_PASSWORD are set, even with startup seeding off.
  */
 @Component
-@ConditionalOnProperty(prefix = "app.demo", name = "enabled", havingValue = "true")
+@Order(10)
 @EnableConfigurationProperties(DemoAccountProperties.class)
 public class DemoAccountSeeder implements ApplicationRunner {
 
@@ -93,6 +95,9 @@ public class DemoAccountSeeder implements ApplicationRunner {
 
   @Override
   public void run(ApplicationArguments args) {
+    if (!props.enabled()) {
+      return;
+    }
     try {
       seed()
           .ifPresent(
@@ -109,8 +114,35 @@ public class DemoAccountSeeder implements ApplicationRunner {
     }
   }
 
+  /** The demo account's email, normalised; empty when DEMO_EMAIL is not set. */
+  public Optional<String> email() {
+    String email = props.email() == null ? "" : props.email().trim().toLowerCase(Locale.ROOT);
+    return email.contains("@") ? Optional.of(email) : Optional.empty();
+  }
+
+  /** DEMO_EMAIL and a valid DEMO_PASSWORD are set, so the account can be built. */
+  public boolean configured() {
+    String password = props.password() == null ? "" : props.password();
+    return email().isPresent() && password.length() >= 8 && password.length() <= 128;
+  }
+
+  /**
+   * Deletes the demo account (its trades, holdings, sessions and the rest cascade) and builds it
+   * again with history ending today. The admin reset (FR-12).
+   *
+   * @throws IllegalStateException when the demo account is not configured
+   */
+  public Result rebuild() {
+    return create(true)
+        .orElseThrow(() -> new IllegalStateException("Demo account is not configured"));
+  }
+
   /** Creates the demo account if needed. Empty when it was left as it was. */
   public Optional<Result> seed() {
+    return create(props.reset());
+  }
+
+  private Optional<Result> create(boolean reset) {
     String email = props.email() == null ? "" : props.email().trim().toLowerCase(Locale.ROOT);
     String password = props.password() == null ? "" : props.password();
     if (!email.contains("@") || password.length() < 8 || password.length() > 128) {
@@ -119,7 +151,7 @@ public class DemoAccountSeeder implements ApplicationRunner {
     }
     List<UUID> existing =
         jdbc.queryForList("SELECT id FROM users WHERE email = ?", UUID.class, email);
-    if (!existing.isEmpty() && !props.reset()) {
+    if (!existing.isEmpty() && !reset) {
       log.info("Demo account already exists; set DEMO_RESET=true to rebuild it");
       return Optional.empty();
     }
