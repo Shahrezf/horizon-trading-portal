@@ -7,8 +7,8 @@ original team split and are not followed while the project runs solo.
 their email, link a sandbox bank, fund a practice wallet that is credited instantly, buy and sell
 crypto at live prices with an order review and a receipt, and follow their holdings, profit and
 loss, allocation and value history on the dashboard and the Portfolio page. T18 checked that
-loop end to end on the live site. What is left is testing, hardening and documentation (T17,
-T19 to T22).
+loop end to end on the live site. Next is feedback round 1 (F1 to F8, below), then testing,
+hardening and documentation (T17, T19 to T22).
 
 ## Where every task stands
 
@@ -86,6 +86,11 @@ T19 to T22).
 
 ## Next steps
 
+0. **Feedback round 1 (F1 to F8), approved Dec 7:** build in order from
+   `docs/plans/feedback-round-1.md` (issues #105 to #112): coin position card, buy/sell slider
+   and quick amounts with Vitest, login rate limiting, forgot password, settings page, 30 coins,
+   live chart and zoom, then coin-to-coin conversion. #113 (transaction history) and #114
+   (realized P&L) come after.
 1. **T19 test cases and traceability:** run TC001 to TC031 and fill the traceability matrix.
    Backend tests already cover TC001 to TC010, TC013 to TC016, TC024 to TC026, TC029 and TC031.
 2. **T20 security and concurrency pass:** CSRF, session and IDOR checks on every endpoint;
