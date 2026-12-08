@@ -139,6 +139,12 @@ public class AuthController {
     return auth.updateProfile(UUID.fromString(jwt.getSubject()), body, ClientInfo.from(request));
   }
 
+  /** The guided tour was finished or skipped (G10). Safe to repeat. */
+  @PostMapping("/me/tour")
+  public CurrentUserResponse markTourSeen(@AuthenticationPrincipal Jwt jwt) {
+    return auth.markTourSeen(UUID.fromString(jwt.getSubject()));
+  }
+
   /** Settings: change the password (F5). Other devices are signed out; this one stays in. */
   @PostMapping("/password")
   public ResponseEntity<Void> changePassword(

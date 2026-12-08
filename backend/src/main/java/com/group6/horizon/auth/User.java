@@ -41,6 +41,10 @@ public class User {
   @Column(name = "display_currency", nullable = false, length = 3)
   private Currency displayCurrency = Currency.USD;
 
+  /** Null until the user finishes or skips the guided tour (G10). */
+  @Column(name = "tour_seen_at")
+  private Instant tourSeenAt;
+
   /** Null until the user opens the link in the verification email (FR-01). */
   @Column(name = "email_verified_at")
   private Instant emailVerifiedAt;
@@ -105,6 +109,17 @@ public class User {
 
   public void showAmountsIn(Currency currency) {
     this.displayCurrency = currency;
+  }
+
+  public boolean hasSeenTour() {
+    return tourSeenAt != null;
+  }
+
+  /** The first time only: a later finish keeps the original time (G10). */
+  public void tourSeen(Instant at) {
+    if (tourSeenAt == null) {
+      tourSeenAt = at;
+    }
   }
 
   /** Takes an already-encoded BCrypt hash, never a raw password (F4, F5). */

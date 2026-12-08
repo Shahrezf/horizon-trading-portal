@@ -41,6 +41,11 @@ that touch every page (theme, CAD), and the tour last.
   requests and an `fxRate` to their replies. A stale or sample rate refuses CAD amounts
   (409 `FX_RATE_STALE`). Onboarding stays in USD: it comes before Settings can be opened.
 - **G10 (tour):** use whichever option gives users the best result; a new package is fine.
+  Built with driver.js 1.14.0 (MIT, no dependencies, keyboard support, the popover is a
+  dialog). The tour runs on the dashboard and points at the app shell, so it never changes
+  page, and steps whose target is hidden on a phone are dropped or point at the menu button.
+  Finishing or skipping it is saved on the account (V12 `users.tour_seen_at`,
+  `POST /auth/me/tour`). Settings has "Restart the tour".
 - **Later, not in this round:** the AI advisor (R2-18, its own plan and build later) and the
   R2-17 ideas. If picked later, a *practice reset* and *limit/stop orders* change the wallet/money
   design (append-only ledger, trades fill at live prices in `TradeService`), so they need a design

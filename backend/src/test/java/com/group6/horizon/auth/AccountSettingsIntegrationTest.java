@@ -135,6 +135,42 @@ class AccountSettingsIntegrationTest {
         .andExpect(status().isForbidden());
   }
 
+  // ---------------------------------------------------------------- guided tour (G10)
+
+  @Test
+  void theTourIsMarkedSeenOnceAndForAllDevices() throws Exception {
+    MvcResult ada = register();
+    mvc.perform(get("/api/v1/auth/me").cookie(access(ada)))
+        .andExpect(jsonPath("$.tourSeen").value(false));
+
+    mvc.perform(post("/api/v1/auth/me/tour").with(csrf()).cookie(access(ada)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.tourSeen").value(true));
+    java.time.Instant first =
+        jdbc.queryForObject("SELECT tour_seen_at FROM users", java.time.Instant.class);
+    assertThat(first).isNotNull();
+
+    // Seeing it again (restarted from Settings) keeps the first time
+    mvc.perform(post("/api/v1/auth/me/tour").with(csrf()).cookie(access(ada)))
+        .andExpect(status().isOk());
+    assertThat(jdbc.queryForObject("SELECT tour_seen_at FROM users", java.time.Instant.class))
+        .isEqualTo(first);
+
+    // Another device signs in and sees it as done
+    MvcResult phone = login(PASSWORD).andExpect(status().isOk()).andReturn();
+    mvc.perform(get("/api/v1/auth/me").cookie(access(phone)))
+        .andExpect(jsonPath("$.tourSeen").value(true));
+  }
+
+  @Test
+  void markingTheTourNeedsASessionAndCsrf() throws Exception {
+    MvcResult ada = register();
+    mvc.perform(post("/api/v1/auth/me/tour").with(csrf())).andExpect(status().isUnauthorized());
+    mvc.perform(post("/api/v1/auth/me/tour").cookie(access(ada))).andExpect(status().isForbidden());
+    mvc.perform(get("/api/v1/auth/me").cookie(access(ada)))
+        .andExpect(jsonPath("$.tourSeen").value(false));
+  }
+
   // ---------------------------------------------------------------- password
 
   @Test

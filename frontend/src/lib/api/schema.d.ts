@@ -251,6 +251,28 @@ export interface paths {
         patch: operations["updateProfile"];
         trace?: never;
     };
+    "/api/v1/auth/me/tour": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark the guided tour as seen (G10)
+         * @description Called when the user finishes or skips the first-sign-in tour, so it is not offered
+         *     again on any device. Safe to repeat; the first time is kept. Restarting the tour
+         *     from Settings needs no call.
+         */
+        post: operations["markTourSeen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/password": {
         parameters: {
             query?: never;
@@ -904,6 +926,8 @@ export interface components {
             emailVerified: boolean;
             onboarding: components["schemas"]["OnboardingStatus"];
             displayCurrency: components["schemas"]["DisplayCurrency"];
+            /** @description False until the guided tour is finished or skipped (G10). Offer the tour while false. */
+            tourSeen: boolean;
         };
         OnboardingStatus: {
             bankLinked: boolean;
@@ -1797,6 +1821,28 @@ export interface operations {
                 };
             };
             400: components["responses"]["ValidationError"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["CsrfInvalid"];
+        };
+    };
+    markTourSeen: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The updated user, with `tourSeen` true */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CurrentUser"];
+                };
+            };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["CsrfInvalid"];
         };

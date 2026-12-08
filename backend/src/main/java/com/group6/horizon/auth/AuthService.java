@@ -17,6 +17,7 @@ import com.group6.horizon.common.ApiException;
 import com.group6.horizon.common.ClientInfo;
 import com.group6.horizon.common.ErrorCode;
 import com.group6.horizon.wallet.OnboardingService;
+import java.time.Instant;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
@@ -131,6 +132,15 @@ public class AuthService {
     tokens
         .revokeSession(refreshToken)
         .ifPresent(userId -> audit.record(AuditEvent.LOGOUT, userId, Map.of(), client.ip()));
+  }
+
+  /** The guided tour was finished or skipped, so it is not offered again (G10). */
+  @Transactional
+  public CurrentUserResponse markTourSeen(UUID userId) {
+    User user = users.findById(userId).orElseThrow(AuthService::unauthenticated);
+    user.tourSeen(Instant.now());
+    users.saveAndFlush(user);
+    return view(user);
   }
 
   /** Settings: change the display name (F5). The email is not editable. */

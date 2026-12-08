@@ -13,7 +13,8 @@ public record CurrentUserResponse(
     Role role,
     boolean emailVerified,
     OnboardingStatus onboarding,
-    Currency displayCurrency) {
+    Currency displayCurrency,
+    boolean tourSeen) {
 
   public static CurrentUserResponse from(User user, OnboardingStatus onboarding) {
     return new CurrentUserResponse(
@@ -23,6 +24,7 @@ public record CurrentUserResponse(
         user.getRole(),
         user.isEmailVerified(),
         onboarding,
-        user.getDisplayCurrency());
+        user.getDisplayCurrency(),
+        user.hasSeenTour());
   }
 }

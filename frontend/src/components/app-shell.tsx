@@ -3,6 +3,7 @@ import { Badge } from "@/components/ui/badge";
 import { Logo } from "@/components/brand/logo";
 import { MobileNav, SidebarNav } from "./app-nav";
 import { DisclaimerBanner } from "./disclaimer-banner";
+import { GuidedTour } from "./guided-tour";
 import { SidebarSummary } from "./sidebar-summary";
 import { UserMenu } from "./user-menu";
 
@@ -26,7 +27,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </p>
             <SidebarNav />
           </div>
-          <SidebarSummary />
+          <div data-tour="summary">
+            <SidebarSummary />
+          </div>
         </div>
         <div className="border-t p-3">
           <UserMenu showName />
@@ -38,19 +41,24 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <Logo />
           </Link>
           <div className="flex items-center gap-2">
-            <UserMenu />
+            <div data-tour="account">
+              <UserMenu />
+            </div>
             <MobileNav />
           </div>
         </header>
         <div className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-6 px-4 py-6 md:px-8 md:py-8">
           <div className="flex items-start gap-4">
-            <DisclaimerBanner className="flex-1" />
+            <div data-tour="practice" className="flex-1">
+              <DisclaimerBanner />
+            </div>
             {/* Account menu at the top right on desktop too (R2-4); mobile has it in the header */}
-            <div className="hidden md:block">
+            <div data-tour="account" className="hidden md:block">
               <UserMenu />
             </div>
           </div>
           <main className="min-w-0">{children}</main>
+          <GuidedTour />
         </div>
       </div>
     </div>

@@ -1,7 +1,8 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { LandmarkIcon, LogOutIcon } from "lucide-react";
+import Link from "next/link";
+import { CompassIcon, LandmarkIcon, LogOutIcon } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/page-header";
 import { useCurrentUser, useSession } from "@/components/session-provider";
@@ -43,6 +44,7 @@ import {
 import { useApi } from "@/lib/api/use-api";
 import type { FxRate } from "@/lib/api/market";
 import type { DisplayCurrency } from "@/lib/currency";
+import { RESTART_TOUR_URL } from "@/lib/tour";
 import { formatMoney, formatQuantity } from "@/lib/format";
 
 type Errors = { fields: Record<string, string>; form?: string };
@@ -64,12 +66,13 @@ export function SettingsView() {
     <div className="flex flex-col gap-6">
       <PageHeader
         title="Settings"
-        description="Your profile, appearance, currency, password and signed-in devices."
+        description="Your profile, appearance, currency, the guided tour, password and signed-in devices."
       />
       <div className="grid max-w-3xl gap-4">
         <ProfileCard />
         <AppearanceCard />
         <CurrencyCard />
+        <TourCard />
         <PasswordCard />
         <BankCard />
         <SessionsCard />
@@ -91,6 +94,28 @@ function AppearanceCard() {
       </CardHeader>
       <CardContent>
         <ThemeSwitcher />
+      </CardContent>
+    </Card>
+  );
+}
+
+/** Restart the first-sign-in tour (G10). It runs on the dashboard. */
+function TourCard() {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Guided tour</CardTitle>
+        <CardDescription>
+          A short walk through the dashboard, markets, portfolio and settings.
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <Button asChild variant="outline">
+          <Link href={RESTART_TOUR_URL}>
+            <CompassIcon data-icon="inline-start" />
+            Restart the tour
+          </Link>
+        </Button>
       </CardContent>
     </Card>
   );
