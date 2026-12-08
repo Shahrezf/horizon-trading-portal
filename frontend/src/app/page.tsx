@@ -15,7 +15,6 @@ import {
 import { DisclaimerBanner } from "@/components/disclaimer-banner";
 import { Logo } from "@/components/brand/logo";
 import { SampleDataBadge } from "@/components/sample-data-badge";
-import { SystemStatus } from "@/components/system-status";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 
@@ -30,29 +29,27 @@ const FEATURES: Feature[] = [
   {
     icon: ChartCandlestickIcon,
     title: "Live market prices",
-    text: "Bitcoin, Ethereum and 28 more coins, priced from CoinGecko and refreshed throughout the day.",
+    text: "Bitcoin, Ethereum and 28 more coins, priced from CoinGecko and refreshed every 2 minutes.",
   },
   {
     icon: ChartLineIcon,
-    title: "Clear, interactive charts",
-    text: "Switch between ranges from one day to one year and see how each coin has moved.",
-  },
-  {
-    icon: LayoutDashboardIcon,
-    title: "Portfolio dashboard",
-    text: "Your holdings, allocation and performance in one place, so progress is easy to follow.",
+    title: "Live charts with zoom",
+    text: "Watch today's prices minute by minute, switch ranges up to one year and zoom in on any stretch.",
   },
   {
     icon: WalletIcon,
     title: "Practice wallet",
-    text: "Link a mock bank and fund a simulated wallet. Nothing real is ever charged.",
-    soon: true,
+    text: "Link a sandbox bank and add up to $10,000 of practice money. It is ready to trade at once.",
   },
   {
     icon: RepeatIcon,
-    title: "Simulated trades",
-    text: "Buy and sell at market prices, review the order and keep a receipt for every trade.",
-    soon: true,
+    title: "Buy, sell and convert",
+    text: "Trade at live prices, review every order before it goes through and keep a receipt for each one.",
+  },
+  {
+    icon: LayoutDashboardIcon,
+    title: "Portfolio and watchlist",
+    text: "See your holdings, profit and loss, allocation and history, and star the coins you want to follow.",
   },
   {
     icon: BotIcon,
@@ -65,18 +62,18 @@ const FEATURES: Feature[] = [
 const STEPS = [
   {
     icon: UserPlusIcon,
-    title: "Create a free account",
-    text: "Sign up with an email and password. It takes under a minute.",
+    title: "Create an account",
+    text: "Sign up with your email. It takes a minute.",
   },
   {
     icon: WalletIcon,
-    title: "Fund your practice wallet",
-    text: "Add simulated money from a mock bank. No card or bank details needed.",
+    title: "Add practice money",
+    text: "Link a sandbox bank and fund your wallet. No real card needed.",
   },
   {
     icon: ChartLineIcon,
     title: "Trade and track",
-    text: "Follow live prices, place practice trades and watch your portfolio grow.",
+    text: "Buy, sell or convert at live prices and follow how you do.",
   },
 ];
 
@@ -84,6 +81,7 @@ const SAFETY = [
   "No real money ever moves. Every balance and trade is simulated.",
   "Nothing on Horizon is financial advice. It is a place to learn.",
   "Passwords are hashed and sessions use secure, HttpOnly cookies.",
+  "Repeated failed sign-ins are slowed down, and a forgotten password can be reset by email.",
   "Security events are logged so unusual activity can be reviewed.",
 ];
 
@@ -143,9 +141,9 @@ export default function Home() {
         <section className="border-y bg-background/50 backdrop-blur">
           <dl className="mx-auto grid w-full max-w-6xl grid-cols-1 divide-y px-4 sm:grid-cols-3 sm:divide-x sm:divide-y-0 sm:px-6">
             {[
-              ["10", "coins with live prices"],
+              ["30", "coins with live prices"],
               ["$0", "of real money at risk"],
-              ["1 day – 1 year", "of price history per coin"],
+              ["Live to 1 year", "of price history per coin"],
             ].map(([value, label]) => (
               <div key={label} className="flex flex-col gap-1 py-6 sm:px-8">
                 <dt className="order-2 text-sm text-muted-foreground">
@@ -204,20 +202,20 @@ export default function Home() {
               eyebrow="How it works"
               title="From sign-up to your first trade in three steps"
             />
-            <ol className="mt-12 grid gap-8 md:grid-cols-3">
+            <ol className="mt-14 grid gap-6 md:grid-cols-3">
               {STEPS.map(({ icon: Icon, title, text }, i) => (
-                <li key={title} className="relative flex flex-col">
-                  <div className="flex items-center gap-3">
-                    <span className="figure flex size-10 items-center justify-center rounded-full bg-primary text-sm font-semibold text-primary-foreground">
+                <li
+                  key={title}
+                  className="relative flex flex-col rounded-2xl border bg-card/70 p-8 backdrop-blur"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="figure flex size-14 items-center justify-center rounded-full bg-primary text-2xl font-semibold text-primary-foreground">
                       {i + 1}
                     </span>
-                    <Icon
-                      aria-hidden
-                      className="size-5 text-muted-foreground"
-                    />
+                    <Icon aria-hidden className="size-7 text-primary" />
                   </div>
-                  <h3 className="mt-5 font-semibold">{title}</h3>
-                  <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+                  <h3 className="mt-6 text-xl font-semibold">{title}</h3>
+                  <p className="mt-3 text-base leading-relaxed text-muted-foreground">
                     {text}
                   </p>
                 </li>
@@ -345,14 +343,8 @@ function SiteFooter() {
   return (
     <footer className="border-t bg-background/60 backdrop-blur">
       <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-4 py-8 text-sm text-muted-foreground sm:flex-row sm:items-center sm:justify-between sm:px-6">
-        <div className="flex items-center gap-3">
-          <Logo className="[&>span:last-child]:text-base" />
-          <span>INFO 4290 · Team 6</span>
-        </div>
-        <div className="flex flex-col gap-1 sm:items-end">
-          <p>Simulated money only. Not financial advice.</p>
-          <SystemStatus />
-        </div>
+        <Logo className="[&>span:last-child]:text-base" />
+        <p>Simulated money only. Not financial advice.</p>
       </div>
     </footer>
   );
