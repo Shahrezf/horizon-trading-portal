@@ -1,6 +1,7 @@
 # T19: run the v1 test cases and update traceability (#46)
 
-**Status:** not started. Prepared Dec 7, 2026, after feedback round 1 (F1 to F8) and the demo
+**Status:** in progress. New cases TC032 to TC043 confirmed by Shahrez on Dec 7 and written in
+`docs/testing/test-report.md`. Prepared Dec 7, 2026, after feedback round 1 (F1 to F8) and the demo
 account (#123) were merged.
 
 **Done when (from #46):** every v1 test case has a recorded result, and the traceability table is
@@ -27,8 +28,9 @@ Two things changed since that report:
 - **Plaid became Unit + Alpaca.** TC007 ("Select Plaid Sandbox test bank") and TC031 ("Plaid
   token confinement") are now run against the Unit sandbox link. Record the substitution in the
   report.
-- **Scope.** FR-09 (watchlist), FR-10 and FR-11 (AI advisor) and FR-12 (admin) are v2. Their test
-  cases are recorded as "Not in v1", with the reason.
+- **Scope.** FR-10 and FR-11 (AI advisor) are v2; their test cases are recorded as "Not in v1",
+  with the reason. FR-09 (watchlist, PR #124) and FR-12 (admin, PR #125) were built on Dec 7, so
+  TC017, TC021 and TC028 are run once those PRs are merged.
 
 ## The 31 test cases and where each stands
 
@@ -47,25 +49,25 @@ screenshot.
 | TC007 | Link a sandbox bank | FR-02 | `BankingIntegrationTest` | Cite test; manual on live (Unit, not Plaid) |
 | TC008 | Fund the wallet with 10,000 | FR-03 | `BankingIntegrationTest` | Cite test; manual on live |
 | TC009 | Invalid funding amount (−500) | FR-03 | `BankingIntegrationTest` | Cite test; manual: UI error, balance unchanged |
-| TC010 | Dashboard loads | FR-04 | `PortfolioIntegrationTest` | Cite test; manual. The watchlist card is empty (v2): record as a partial pass |
+| TC010 | Dashboard loads | FR-04 | `PortfolioIntegrationTest` | Cite test; manual, including the Watchlist card (#124) |
 | TC011 | Market data loads (BTC page) | FR-05 | None | Manual: price, chart, stats and buy/sell panel. Consider a `MarketController` test |
 | TC012 | CoinGecko 429 fallback | FR-05, NFR-05 | `CoinGeckoClientTest`, `MarketServiceTest` | Cite tests; manual with WireMock locally if practical |
 | TC013 | Buy order review | FR-06, FR-07 | `TradeIntegrationTest` | Cite test; manual: the review modal appears before confirm |
 | TC014 | Successful buy | FR-06, FR-08 | `TradeIntegrationTest` | Cite test; manual: receipt, holdings and cash update |
 | TC015 | Buy more than the cash balance | FR-06 | `TradeIntegrationTest` | Cite test; manual: error shown, no trade |
 | TC016 | Successful sell | FR-06, FR-08 | `TradeIntegrationTest` | Cite test; manual |
-| TC017 | Add to watchlist | FR-09 | None | Not in v1 (FR-09 is v2) |
+| TC017 | Add to watchlist | FR-09 | `WatchlistIntegrationTest` (#124) | Cite test; manual: Watch on a coin page, then the dashboard card |
 | TC018 | AI advisor query | FR-10, NFR-08 | None | Not in v1 |
 | TC019 | AI advisor logging | FR-11, NFR-09 | None | Not in v1 |
 | TC020 | LLM fallback branch | FR-10, FR-11 | None | Not in v1 |
-| TC021 | Admin audit view | FR-12, NFR-09 | None | Not in v1 |
+| TC021 | Admin audit view | FR-12, NFR-09 | `AdminIntegrationTest` (#125) | Cite test; manual: Admin page with `ADMIN_EMAILS` set |
 | TC022 | Disclaimer visibility | NFR-08 | None | Manual: dashboard, order review, receipt (also conversion review and receipt) |
 | TC023 | Performance (about 2 s) | NFR-06 | None (the 2 s target isn't measured) | Manual: DevTools or Lighthouse timings for dashboard and market pages, locally and on live (note Render's cold start) |
 | TC024 | Concurrent buy and sell | FR-06, FR-08 | `TradeIntegrationTest` | Cite test |
 | TC025 | Duplicate submit, one Idempotency-Key | FR-06, FR-08 | `TradeIntegrationTest` | Cite test (also `ConversionIntegrationTest`) |
 | TC026 | Stale market price | FR-05, NFR-05 | `MarketServiceTest`, `PriceSnapshotStoreIntegrationTest`, `TradeIntegrationTest` | Cite tests |
 | TC027 | AI advisor timeout | FR-10, NFR-05, NFR-10 | None | Not in v1 unless T17 (backend to FastAPI stub with a 5 s timeout) is built first; then run it |
-| TC028 | Unauthorized admin access | FR-12, NFR-01, NFR-09 | None | Not in v1 (no admin pages). Optionally show that a forbidden request is audited |
+| TC028 | Unauthorized admin access | FR-12, NFR-01, NFR-09 | `AdminIntegrationTest` (#125) | Cite test; manual: a trader opens /admin, then check the `FORBIDDEN` row |
 | TC029 | Rollback on a database failure | FR-06, FR-08, NFR-05 | `TradeIntegrationTest` | Cite test |
 | TC030 | Beginner onboarding usability | NFR-07 | None | Shared with T21: a first-time user goes from register to a funded dashboard without help |
 | TC031 | Bank token confinement | NFR-04 | `BankingIntegrationTest` | Cite test; manual: no Unit or Alpaca ids or tokens in browser storage or responses |
@@ -90,8 +92,11 @@ Write each one in the same format (scenario, input, expected output, requirement
 | TC038 | Coin-to-coin conversion: 0.5% fee shown, cash unchanged, receipt (F8) | `ConversionIntegrationTest`, `ConversionPricingTest`, `conversion.test.ts` |
 | TC039 | Conversion with more than the coin held is refused | `ConversionIntegrationTest` |
 | TC040 | Position card on the coin page (F1) | Manual |
+| TC041 | Remove from the watchlist (FR-09) | `WatchlistIntegrationTest` (#124) |
+| TC042 | Admin demo reset: only the demo account, sessions revoked, audited (FR-12) | `AdminIntegrationTest` (#125) |
+| TC043 | `ADMIN_EMAILS` grants and revokes the admin role, audited (FR-12) | `AdminIntegrationTest` (#125) |
 
-Confirm the numbering and wording with Shahrez before writing them up.
+Numbering confirmed with Shahrez on Dec 7. The full definitions are in the test report, section 3.
 
 ## How to run
 
@@ -113,4 +118,4 @@ Confirm the numbering and wording with Shahrez before writing them up.
 
 - T20 (security and concurrency pass, #47): IDOR and CSRF checks on every endpoint.
 - T21 (usability, #48): TC030 is shared, so record it once and reference it from both.
-- Watchlist, AI advisor and admin features: v2 unless Shahrez decides otherwise.
+- AI advisor features: v2 unless Shahrez decides otherwise.
