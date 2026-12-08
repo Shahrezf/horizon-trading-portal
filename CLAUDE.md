@@ -106,7 +106,7 @@ AI service (`cd ai-service`): `ruff check .`, `ruff format --check .`, `pytest`
 Live at https://horizon.shahrez.com: register → verify email → link sandbox bank → fund wallet
 (instant) → buy/sell at live prices with order review and receipt → dashboard and Portfolio page
 with holdings, P&L and 30-day value history. T1 to T16 and T18 (live end-to-end, #100, #101,
-#103) are done. **Now: feedback round 1**, steps F1 to F8 in order from
-`docs/plans/feedback-round-1.md` (issues #105 to #112). Then T19 test cases, T20 security pass,
+#103) are done. **Now: feedback round 1**: F1 to F7 are done; next is
+F8 coin conversion (#112), built to the design agreed in `docs/plans/feedback-round-1.md` item 5. Then T19 test cases, T20 security pass,
 T21 usability, T17 FastAPI stub, T22 docs.
 Locally set `MAIL_PROVIDER=smtp` so test sign-ups go to Mailpit, not Resend.

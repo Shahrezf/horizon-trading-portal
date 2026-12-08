@@ -6,7 +6,7 @@ below).
 
 **Status:** Shahrez approved the build order on Dec 7. F1 is merged (#116). On Dec 7 he chose to
 bundle the remaining steps: F2 alone, then F3 + F4 + F5 in one branch, then F6 + F7 in one branch.
-F8 waits for a design review.
+F2 to F7 are merged (#117, #118, #119). The F8 design was reviewed and agreed on Dec 7 (item 5).
 
 ## Build order (approved)
 
@@ -37,8 +37,8 @@ T20. The mobile layout and "Welcome back" notes are on the T21 issue (#48).
 - Migration numbers: F4 takes **V8**, F8 takes **V9**. If the order changes, take the next free
   number. Never edit a migration that is on `main`.
 - Any endpoint change: update `docs/openapi.yaml` in the same commit, then `npm run gen:api`.
-- **F8 extends the T13 trading design.** Build it as described in item 5 below, but confirm the
-  details with Shahrez before writing code.
+- **F8 extends the T13 trading design.** Shahrez agreed the design in item 5 on Dec 7. Build it as
+  written there; ask before changing any of it.
 - Locally, start the backend with `MAIL_PROVIDER=smtp docker compose up -d backend` so test emails
   go to Mailpit (F4 sends emails).
 - Commits: Conventional Commits with the step and FR, e.g.
@@ -212,29 +212,53 @@ hidden (`document.visibilityState`).
 
 **Feasibility:** yes. Trades already fill in-house against the ledger at live CoinGecko prices, so
 a conversion is "sell A, buy B" in **one transaction** at the same price snapshot. This **extends the
-T13 trading design**, which CLAUDE.md says not to change without asking, so agree on this design
-before building it.
+T13 trading design**, which CLAUDE.md says not to change without asking.
 
-**Proposed design**
-- `POST /trades/convert` `{ fromSymbol, toSymbol, fromQuantity | fromUsd }` with an
-  Idempotency-Key, plus `POST /trades/convert/preview` for the order review.
-- One transaction: lock the user row, then **both holding rows in alphabetical order of symbol**.
-  A fixed order means two concurrent conversions (SOL→BTC and BTC→SOL) can't deadlock. This keeps
-  the "user row first" rule.
-- Pricing: sell proceeds are rounded down to the cent. The buy quantity is proceeds ÷ price of B,
-  rounded down to 8 places, and the buy total is set to exactly the proceeds, so **cash doesn't
-  change**.
-- Records: **V9** adds `conversion_id UUID NULL` to `trades`. Two trade rows (SELL A and BUY B)
-  share it, and two ledger entries (`TRADE_SELL +X`, `TRADE_BUY −X`) net to zero, so the ledger
-  stays append-only and cash still equals the sum of entries. Portfolio, P&L and value history
-  already work from trades and the ledger, so they need no change.
-- Refusals: not enough of coin A (422), stale prices (409), same coin on both sides (400). All are
-  audited like trades.
-- UI: a "Convert" tab in the trade panel (From coin and amount, To coin, and an "≈ 0.0123 BTC"
-  estimate), an order review showing both legs and the rate, and a receipt showing both legs. Recent
-  trades group the pair.
-- Tests: concurrency (opposite conversions at once), rollback when one leg fails, idempotency
-  replay, rounding.
+**Agreed with Shahrez on Dec 7**, after looking at how Coinbase, Binance, Kraken and Robinhood do it:
+
+| Question | Decision | Why |
+|---|---|---|
+| Where | A third **Convert** tab beside Buy and Sell in the coin page's trade panel | Coinbase puts Convert next to Buy/Sell; reuses the panel, review and receipt |
+| Amount | Like Sell: coin quantity or USD value, the F2 slider and quick amounts; 100% converts the exact holding | Same controls people already know |
+| Fee | **0.5%** of the amount converted, shown as its own line on the review and receipt | Real apps charge about 0.5% to 1%; a visible fee teaches what converting costs |
+| Rate | Re-priced when you confirm, like buys and sells. The review says the rate may change slightly | No quote store; a locked 30-second quote (Binance) was considered and left out |
+| Cost of the new coin | What the old coin was worth at conversion, plus the fee | Same as selling then buying; the old coin's gain or loss counts as realized (fits F10) |
+
+**Design**
+- Endpoints: `POST /trades/convert/preview` (the review) and `POST /trades/convert` with an
+  Idempotency-Key. Body: `{ fromSymbol, toSymbol, quantity | amount }`, where `quantity` is coins of
+  the From coin and `amount` is their USD value. `GET /trades/conversions/{id}` returns the receipt.
+- One transaction: lock the user row, then **both holding rows in alphabetical order of symbol**,
+  so two opposite conversions (SOL→BTC and BTC→SOL) can't deadlock. This keeps the "user row
+  first" rule.
+- Pricing, at one fresh price snapshot for both coins:
+  1. Sell quantity of A: as given, or `amount ÷ price A` rounded down to 8 places.
+  2. Proceeds `X` = sell quantity × price A, rounded down to the cent.
+  3. Fee = 0.5% of `X`, rounded **up** to the cent, at least $0.01.
+  4. Buy quantity of B = `(X − fee) ÷ price B`, rounded down to 8 places.
+  5. Refuse (400) if `X − fee` is under $0.01.
+- **V9:**
+  - New `conversions` table: id, user_id, from/to symbols, both prices, the rate, fee,
+    idempotency_key, request_hash, executed_at. `UNIQUE (user_id, idempotency_key)`.
+  - `trades.conversion_id UUID NULL REFERENCES conversions`, and `trades.fee NUMERIC(18,2) NOT NULL
+    DEFAULT 0`.
+  - `trades.idempotency_key` and `request_hash` become nullable, with a check that a row has either
+    its own key or a `conversion_id`. The plan's first idea (two trade rows sharing one key) breaks
+    the existing `UNIQUE (user_id, idempotency_key)`, so the conversion holds the key and a retry
+    replays both legs together.
+- Records per conversion: one `conversions` row, two trade rows (SELL A with total `X`; BUY B with
+  total `X` and fee), and two ledger entries (`TRADE_SELL +X`, `TRADE_BUY −X`). Cash doesn't change,
+  the ledger stays append-only, and no ledger constraints change. B's average cost includes the fee.
+  Portfolio, P&L and value history already work from trades and the ledger, so they need no change.
+- Refusals: not enough of coin A (422), stale price for either coin (409), the same coin on both
+  sides or too small (400), key reused with a different body (409). Audited as
+  `CONVERSION_EXECUTED` / `CONVERSION_REJECTED`, like trades.
+- UI: the Convert tab shows From (this coin, with "You own …"), a flip button, To (any of the 30
+  coins), the amount controls, and "≈ 0.0123 BTC after the $0.25 fee". "Preview convert" opens a
+  review with both legs, the rate (`1 SOL = 0.00213 BTC`), the fee and the practice-mode
+  disclaimer; confirm shows a receipt with both legs. Recent trades show the pair as one row.
+- Tests: opposite conversions at once (no deadlock, both correct), rollback when the buy leg fails,
+  idempotency replay and key reuse, rounding and the fee minimum, stale price on either side.
 
 **Honest trade-off:** users can already sell to cash and then buy, so this is a convenience
 feature. It's the biggest and riskiest item, so it goes last.
