@@ -516,6 +516,75 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/trades/convert/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Conversion review data, without converting (F8, FR-07)
+         * @description What converting would do at the current server prices, for the review. Nothing
+         *     is saved. The conversion itself is re-priced when confirmed, so the result may
+         *     differ slightly if prices move. Refused like the conversion would be.
+         */
+        post: operations["previewConversion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/trades/convert": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Convert one coin to another (F8, FR-06, FR-08)
+         * @description Sells the From coin and buys the To coin in one database transaction at one
+         *     price snapshot, with a 0.5% fee. Locks the user's row, then both holding rows
+         *     in alphabetical order of symbol. Writes a conversion, two trades (SELL and BUY,
+         *     both pointing at it) and two ledger entries that cancel out, so cash does not
+         *     change. Rounding: proceeds down to the cent, fee up to the cent (at least
+         *     $0.01), To quantity down to 8 places. The To coin's average cost is the full
+         *     proceeds, fee included. Audited as `CONVERSION_EXECUTED`; refusals for holdings
+         *     or stale prices as `CONVERSION_REJECTED`.
+         *
+         *     The conversion holds the `Idempotency-Key`. Same key and body returns the
+         *     original receipt with 200; same key with another body is 409.
+         */
+        post: operations["convertCoins"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/trades/conversions/{conversionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One conversion receipt (for reloading the receipt page) */
+        get: operations["getConversion"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/portfolio": {
         parameters: {
             query?: never;
@@ -873,6 +942,13 @@ export interface components {
             total: components["schemas"]["Money"];
             cashAfter: components["schemas"]["Money"];
             holdingAfter: components["schemas"]["Quantity"];
+            /** @description Conversion fee, on the BUY leg of a conversion (F8); 0.00 otherwise. Included in total. */
+            fee: components["schemas"]["Money"];
+            /**
+             * Format: uuid
+             * @description The conversion this trade is a leg of (F8), or null for a plain buy or sell.
+             */
+            conversionId: string | null;
             /** Format: date-time */
             executedAt: string;
         };
@@ -884,6 +960,87 @@ export interface components {
             quantity: components["schemas"]["Quantity"];
             price: components["schemas"]["Price"];
             total: components["schemas"]["Money"];
+            /** @description Conversion fee, on the BUY leg of a conversion (F8); 0.00 otherwise. Included in total. */
+            fee: components["schemas"]["Money"];
+            /**
+             * Format: uuid
+             * @description The conversion this trade is a leg of (F8), or null for a plain buy or sell.
+             */
+            conversionId: string | null;
+            /** Format: date-time */
+            executedAt: string;
+        };
+        /**
+         * @description Give EITHER `quantity` (coins of the From coin) OR `amount` (their USD value),
+         *     not both. No price field: conversions fill at the backend's prices.
+         */
+        ConversionRequest: {
+            /** @example SOL */
+            fromSymbol: string;
+            /** @example BTC */
+            toSymbol: string;
+            /** @description Greater than 0 */
+            quantity?: components["schemas"]["Quantity"];
+            /** @description Greater than 0.00 */
+            amount?: components["schemas"]["Money"];
+        };
+        ConversionPreview: {
+            /** @example SOL */
+            fromSymbol: string;
+            /** @example BTC */
+            toSymbol: string;
+            /** @description Coins of the From coin sold */
+            fromQuantity: components["schemas"]["Quantity"];
+            /** @description Coins of the To coin bought, after the fee */
+            toQuantity: components["schemas"]["Quantity"];
+            fromPrice: components["schemas"]["Price"];
+            toPrice: components["schemas"]["Price"];
+            /**
+             * @description One From coin in To coins, before the fee, to 10 significant digits
+             * @example 0.002
+             */
+            rate: string;
+            /** @description What the From coins raised, rounded down to the cent */
+            proceeds: components["schemas"]["Money"];
+            /** @example 0.50 */
+            feePercent: string;
+            /** @description 0.5% of proceeds, rounded up to the cent, at least 0.01 */
+            fee: components["schemas"]["Money"];
+            fromHoldingAfter: components["schemas"]["Quantity"];
+            toHoldingAfter: components["schemas"]["Quantity"];
+            /** Format: date-time */
+            priceAsOf: string;
+        };
+        ConversionReceipt: {
+            /** Format: uuid */
+            id: string;
+            /** @example SOL */
+            fromSymbol: string;
+            /** @example BTC */
+            toSymbol: string;
+            /** @description Coins of the From coin sold */
+            fromQuantity: components["schemas"]["Quantity"];
+            /** @description Coins of the To coin bought, after the fee */
+            toQuantity: components["schemas"]["Quantity"];
+            fromPrice: components["schemas"]["Price"];
+            toPrice: components["schemas"]["Price"];
+            /**
+             * @description One From coin in To coins, before the fee, to 10 significant digits
+             * @example 0.002
+             */
+            rate: string;
+            /** @description What the From coins raised, rounded down to the cent */
+            proceeds: components["schemas"]["Money"];
+            /** @example 0.50 */
+            feePercent: string;
+            /** @description 0.5% of proceeds, rounded up to the cent, at least 0.01 */
+            fee: components["schemas"]["Money"];
+            fromHoldingAfter: components["schemas"]["Quantity"];
+            toHoldingAfter: components["schemas"]["Quantity"];
+            /** Format: uuid */
+            sellTradeId: string;
+            /** Format: uuid */
+            buyTradeId: string;
             /** Format: date-time */
             executedAt: string;
         };
@@ -1792,6 +1949,129 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             /** @description No such trade for this user. Other users' trades also return 404, never 403. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    previewConversion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConversionRequest"];
+            };
+        };
+        responses: {
+            /** @description Conversion preview */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConversionPreview"];
+                };
+            };
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["CsrfInvalid"];
+            404: components["responses"]["NotFound"];
+            /** @description `PRICE_STALE`: market data is stale. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            422: components["responses"]["TradeRejected"];
+        };
+    };
+    convertCoins: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated UUID v4, one per intended action. Stored with the record (unique). */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConversionRequest"];
+            };
+        };
+        responses: {
+            /** @description Same Idempotency-Key replayed. Original receipt returned; nothing converted again. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConversionReceipt"];
+                };
+            };
+            /** @description Converted. Receipt returned. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConversionReceipt"];
+                };
+            };
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["CsrfInvalid"];
+            404: components["responses"]["NotFound"];
+            /**
+             * @description `PRICE_STALE` (market data is stale) or `IDEMPOTENCY_KEY_REUSED`
+             *     (same key sent with a different body).
+             */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            422: components["responses"]["TradeRejected"];
+        };
+    };
+    getConversion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conversionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Conversion receipt */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConversionReceipt"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description No such conversion for this user (other users' too). */
             404: {
                 headers: {
                     [name: string]: unknown;

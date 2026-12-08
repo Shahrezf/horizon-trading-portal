@@ -11,4 +11,6 @@ public record TradeSummary(
     String quantity,
     String price,
     String total,
+    String fee,
+    UUID conversionId,
     Instant executedAt) {}

@@ -17,6 +17,8 @@ public interface TradeRepository extends JpaRepository<Trade, UUID> {
 
   Optional<Trade> findByIdAndUserId(UUID id, UUID userId);
 
+  List<Trade> findByConversionIdOrderBySideDesc(UUID conversionId);
+
   Page<Trade> findByUserIdOrderByExecutedAtDescIdDesc(UUID userId, Pageable pageable);
 
   /**

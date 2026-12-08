@@ -25,3 +25,25 @@ export function executeTrade(order: TradeRequest, key: string) {
 export function useTrade(tradeId: string) {
   return useApi<TradeReceipt>(`/trades/${encodeURIComponent(tradeId)}`);
 }
+
+export type ConversionRequest = components["schemas"]["ConversionRequest"];
+export type ConversionPreview = components["schemas"]["ConversionPreview"];
+export type ConversionReceipt = components["schemas"]["ConversionReceipt"];
+
+/** Conversion review (F8): what converting would do at the server prices. Saves nothing. */
+export function previewConversion(request: ConversionRequest) {
+  return api.post<ConversionPreview>("/trades/convert/preview", request);
+}
+
+/** Converts one coin to another (F8). Same Idempotency-Key rules as executeTrade. */
+export function executeConversion(request: ConversionRequest, key: string) {
+  return api.post<ConversionReceipt>("/trades/convert", request, {
+    "Idempotency-Key": key,
+  });
+}
+
+export function useConversion(conversionId: string) {
+  return useApi<ConversionReceipt>(
+    `/trades/conversions/${encodeURIComponent(conversionId)}`,
+  );
+}

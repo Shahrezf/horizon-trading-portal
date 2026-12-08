@@ -112,6 +112,24 @@ public class MarketService {
     return new TradeQuote(asset, new BigDecimal(Decimals.price(row.price())), r.freshness());
   }
 
+  /**
+   * Two coins' prices from the same price list, for a conversion (F8): both legs fill at one
+   * snapshot with one freshness.
+   */
+  public List<TradeQuote> tradeQuotes(String first, String second) {
+    TrackedAsset a = tracked(first);
+    TrackedAsset b = tracked(second);
+    Result<List<MarketRow>> r = loadMarkets();
+    return List.of(a, b).stream()
+        .map(
+            asset -> {
+              MarketRow row = find(r.value(), asset).orElseThrow(() -> unknown(asset.name()));
+              return new TradeQuote(
+                  asset, new BigDecimal(Decimals.price(row.price())), r.freshness());
+            })
+        .toList();
+  }
+
   public OhlcSeries getOhlc(String symbol, int days) {
     TrackedAsset asset = tracked(symbol);
     if (!OHLC_DAYS.contains(days)) {

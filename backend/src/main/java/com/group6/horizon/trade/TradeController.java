@@ -1,7 +1,11 @@
 package com.group6.horizon.trade;
 
 import com.group6.horizon.common.ClientInfo;
+import com.group6.horizon.trade.ConversionService.ConversionResult;
 import com.group6.horizon.trade.TradeService.TradeResult;
+import com.group6.horizon.trade.dto.ConversionPreview;
+import com.group6.horizon.trade.dto.ConversionReceipt;
+import com.group6.horizon.trade.dto.ConversionRequest;
 import com.group6.horizon.trade.dto.TradePage;
 import com.group6.horizon.trade.dto.TradePreview;
 import com.group6.horizon.trade.dto.TradeReceipt;
@@ -31,9 +35,38 @@ import org.springframework.web.bind.annotation.RestController;
 public class TradeController {
 
   private final TradeService trades;
+  private final ConversionService conversions;
 
-  public TradeController(TradeService trades) {
+  public TradeController(TradeService trades, ConversionService conversions) {
     this.trades = trades;
+    this.conversions = conversions;
+  }
+
+  /** Conversion review (F8): what converting would do now. */
+  @PostMapping("/convert/preview")
+  public ConversionPreview previewConversion(
+      @AuthenticationPrincipal Jwt jwt, @Valid @RequestBody ConversionRequest body) {
+    return conversions.preview(UUID.fromString(jwt.getSubject()), body);
+  }
+
+  /** Converts one coin to another (F8). 201 when new, 200 when the key is replayed. */
+  @PostMapping("/convert")
+  public ResponseEntity<ConversionReceipt> convert(
+      @AuthenticationPrincipal Jwt jwt,
+      @RequestHeader("Idempotency-Key") UUID idempotencyKey,
+      @Valid @RequestBody ConversionRequest body,
+      HttpServletRequest request) {
+    ConversionResult result =
+        conversions.execute(
+            UUID.fromString(jwt.getSubject()), idempotencyKey, body, ClientInfo.from(request).ip());
+    return ResponseEntity.status(result.created() ? HttpStatus.CREATED : HttpStatus.OK)
+        .body(result.receipt());
+  }
+
+  @GetMapping("/conversions/{conversionId}")
+  public ConversionReceipt getConversion(
+      @AuthenticationPrincipal Jwt jwt, @PathVariable UUID conversionId) {
+    return conversions.get(UUID.fromString(jwt.getSubject()), conversionId);
   }
 
   @PostMapping("/preview")
