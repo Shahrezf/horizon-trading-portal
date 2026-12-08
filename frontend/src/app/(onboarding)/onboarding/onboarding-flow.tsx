@@ -33,6 +33,7 @@ import {
   type LinkedAccount,
 } from "@/lib/api/client";
 import { useApi } from "@/lib/api/use-api";
+import { validateDepositAmount } from "@/lib/deposit-amount";
 import { formatMoney } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import {
@@ -51,8 +52,6 @@ const LINK_SLOW_MS = 5 * 60_000;
 
 /** Offered when the bank holds at least that much, plus "all of it". */
 const QUICK_AMOUNTS = [1000, 2500, 5000];
-const MAX_DEPOSIT = 1_000_000;
-const AMOUNT_PATTERN = /^\d+(\.\d{1,2})?$/;
 
 function errorMessage(e: unknown, fallback: string) {
   return e instanceof ApiError ? e.message : fallback;
@@ -302,18 +301,6 @@ function toAmount(n: number): string {
   return cents % 100 === 0 ? String(cents / 100) : (cents / 100).toFixed(2);
 }
 
-function validateAmount(raw: string): string | undefined {
-  const value = raw.trim();
-  if (!value) return "Enter an amount.";
-  if (!AMOUNT_PATTERN.test(value)) {
-    return "Use a number with at most 2 decimal places.";
-  }
-  const n = Number(value);
-  if (n <= 0) return "Enter an amount greater than $0.00.";
-  if (n > MAX_DEPOSIT) return "The most you can add at once is $1,000,000.00.";
-  return undefined;
-}
-
 function FundWalletStep({
   account,
   onFunded,
@@ -350,7 +337,7 @@ function FundWalletStep({
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const invalid = validateAmount(amount);
+    const invalid = validateDepositAmount(amount);
     setFieldError(invalid);
     setFormError(undefined);
     if (invalid) return;
