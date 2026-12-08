@@ -10,7 +10,8 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "typecheck": "tsc --noEmit",
-    "gen:api": "openapi-typescript ../docs/openapi.yaml -o src/lib/api/schema.d.ts"
+    "gen:api": "openapi-typescript ../docs/openapi.yaml -o src/lib/api/schema.d.ts",
+    "test": "vitest run"
   },
   "dependencies": {
     "class-variance-authority": "0.7.1",
@@ -36,7 +37,8 @@
     "prettier": "3.10.1",
     "shadcn": "4.23.1",
     "tailwindcss": "^4.1.13",
-    "typescript": "^5.9.2"
+    "typescript": "^5.9.2",
+    "vitest": "5.1.2"
   },
   "engines": {
     "node": ">=22"
