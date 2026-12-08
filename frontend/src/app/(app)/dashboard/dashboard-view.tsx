@@ -79,7 +79,7 @@ export function DashboardView() {
         {market.data && <FreshnessBadge freshness={market.data.freshness} />}
         <Button asChild size="sm">
           <Link href="/markets">
-            Browse markets
+            Make a trade
             <ArrowRightIcon data-icon="inline-end" />
           </Link>
         </Button>
@@ -134,7 +134,7 @@ function KpiRow({
         }
       />
       <Kpi
-        label="Holdings value"
+        label="Coin value"
         value={money(portfolio?.holdingsValue)}
         footer={
           !portfolio ? null : coins === 0 ? (

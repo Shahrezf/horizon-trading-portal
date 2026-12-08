@@ -120,7 +120,7 @@ export function HoldingsCard({
             description="Your practice cash is ready. Pick a coin in the markets and buy your first one."
             action={
               <Button asChild size="sm" variant="outline">
-                <Link href="/markets">Browse markets</Link>
+                <Link href="/markets">Make a trade</Link>
               </Button>
             }
           />

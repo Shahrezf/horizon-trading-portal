@@ -56,7 +56,7 @@ export function PortfolioView() {
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Kpi label="Total value" value={p && formatMoney(p.totalValue)} />
         <Kpi label="Cash" value={p && formatMoney(p.cashBalance)} />
-        <Kpi label="Coins" value={p && formatMoney(p.holdingsValue)} />
+        <Kpi label="Coin value" value={p && formatMoney(p.holdingsValue)} />
         <Kpi
           label="Unrealized P&L"
           value={p && formatSignedMoney(totalUnrealizedPnl(p))}
