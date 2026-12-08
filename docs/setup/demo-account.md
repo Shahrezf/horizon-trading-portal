@@ -3,7 +3,8 @@
 A ready-made practice account for presentations. It has 30 days of trading history: two deposits
 ($7,000 and $3,000), buys across 14 coins, sells, and three coin-to-coin conversions. Every trade
 is backdated and priced at that coin's real CoinGecko close at the time, so the Portfolio chart,
-P&L, holdings, recent trades and receipts all show real market moves.
+P&L, holdings, recent trades and receipts all show real market moves. BTC, ETH, SOL and DOGE are
+on its watchlist (FR-09).
 
 The backend creates it at startup when `DEMO_SEED_ENABLED=true`. It is off by default. The
 password comes only from `DEMO_PASSWORD`; it is never in code or logs. The plan of trades is in

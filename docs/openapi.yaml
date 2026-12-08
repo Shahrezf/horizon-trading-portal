@@ -11,7 +11,7 @@
 # - Money and quantities are DECIMAL STRINGS ("65000.00", "0.01500000"), never JSON
 #   numbers, so no precision is lost (BigDecimal in Java, NUMERIC in Postgres).
 #   Spring: serialise BigDecimal as a string (e.g. @JsonFormat(shape = STRING)).
-# - Out of scope for v1 (added in v2): watchlist (FR-09), AI advisor (FR-10, FR-11),
+# - Out of scope for v1 (added in v2): AI advisor (FR-10, FR-11),
 #   admin audit view and demo reset (FR-12).
 openapi: 3.0.3
 info:
@@ -79,6 +79,8 @@ tags:
     description: Simulated trading, order review and receipts (FR-06 to FR-08)
   - name: portfolio
     description: Portfolio dashboard (FR-04)
+  - name: watchlist
+    description: Coins the user follows, shown on the dashboard (FR-09)
 
 # Default: every operation needs a session cookie. Public operations override this.
 security:
@@ -850,7 +852,7 @@ paths:
       description: |
         Cash from Horizon's wallet ledger, holdings valued at the shared cached market
         prices (largest position first), and total value. Cash and holdings are read in
-        one snapshot. The watchlist card stays empty until v2.
+        one snapshot. `watchlist` holds quotes for the coins the user follows (FR-09).
       responses:
         "200":
           description: The signed-in user's portfolio
@@ -887,6 +889,60 @@ paths:
               schema: { $ref: "#/components/schemas/PortfolioHistory" }
         "400": { $ref: "#/components/responses/ValidationError" }
         "401": { $ref: "#/components/responses/Unauthorized" }
+
+  # ------------------------------------------------------------- watchlist
+  /api/v1/watchlist:
+    get:
+      tags: [watchlist]
+      operationId: getWatchlist
+      summary: The coins the user follows (FR-09)
+      responses:
+        "200":
+          description: The signed-in user's watchlist
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Watchlist" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /api/v1/watchlist/{symbol}:
+    put:
+      tags: [watchlist]
+      operationId: addToWatchlist
+      summary: Add a coin to the watchlist (FR-09, TC017)
+      description: Idempotent. Adding a coin that is already on the list changes nothing.
+      parameters:
+        - $ref: "#/components/parameters/Symbol"
+      security:
+        - cookieAuth: []
+          csrfToken: []
+      responses:
+        "200":
+          description: The watchlist after the change
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Watchlist" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/CsrfInvalid" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    delete:
+      tags: [watchlist]
+      operationId: removeFromWatchlist
+      summary: Remove a coin from the watchlist (FR-09)
+      description: Idempotent. Removing a coin that is not on the list changes nothing.
+      parameters:
+        - $ref: "#/components/parameters/Symbol"
+      security:
+        - cookieAuth: []
+          csrfToken: []
+      responses:
+        "200":
+          description: The watchlist after the change
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Watchlist" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/CsrfInvalid" }
+        "404": { $ref: "#/components/responses/NotFound" }
 
 components:
   securitySchemes:
@@ -1560,9 +1616,19 @@ components:
           items: { $ref: "#/components/schemas/Holding" }
         watchlist:
           type: array
-          description: Always empty in v1. Filled by FR-09 in v2.
+          description: |
+            Quotes for the coins on the user's watchlist (FR-09), in the order they were
+            added. A coin with no current quote is left out.
           items: { $ref: "#/components/schemas/AssetQuote" }
         freshness: { $ref: "#/components/schemas/Freshness" }
+    Watchlist:
+      type: object
+      required: [symbols]
+      properties:
+        symbols:
+          type: array
+          description: Tickers in the order they were added
+          items: { type: string, example: BTC }
     PortfolioHistory:
       type: object
       required: [points]

@@ -13,6 +13,7 @@ import {
   rangeChange,
 } from "@/components/market/price-chart";
 import { RangeSwitcher } from "@/components/market/range-switcher";
+import { WatchlistButton } from "@/components/market/watchlist-button";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -231,7 +232,10 @@ function AssetHeader({
           </div>
         </div>
       </div>
-      <FreshnessBadge freshness={asset.freshness} />
+      <div className="flex items-center gap-2">
+        <FreshnessBadge freshness={asset.freshness} />
+        <WatchlistButton symbol={symbol} />
+      </div>
     </div>
   );
 }

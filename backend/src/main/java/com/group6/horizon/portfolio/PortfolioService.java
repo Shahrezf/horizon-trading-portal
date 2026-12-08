@@ -4,6 +4,7 @@ import com.group6.horizon.market.Decimals;
 import com.group6.horizon.market.MarketService;
 import com.group6.horizon.market.PriceBoard;
 import com.group6.horizon.market.TrackedAsset;
+import com.group6.horizon.market.dto.AssetQuote;
 import com.group6.horizon.portfolio.dto.HoldingView;
 import com.group6.horizon.portfolio.dto.PortfolioHistory;
 import com.group6.horizon.portfolio.dto.PortfolioResponse;
@@ -15,6 +16,7 @@ import com.group6.horizon.trade.TradeRepository;
 import com.group6.horizon.wallet.Ledger;
 import com.group6.horizon.wallet.LedgerEntry;
 import com.group6.horizon.wallet.LedgerRepository;
+import com.group6.horizon.watchlist.WatchlistService;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Clock;
@@ -48,6 +50,7 @@ public class PortfolioService {
   private final HoldingRepository holdings;
   private final TradeRepository trades;
   private final MarketService market;
+  private final WatchlistService watchlist;
   private final Clock clock;
 
   public PortfolioService(
@@ -56,12 +59,14 @@ public class PortfolioService {
       HoldingRepository holdings,
       TradeRepository trades,
       MarketService market,
+      WatchlistService watchlist,
       Clock clock) {
     this.ledger = ledger;
     this.ledgerEntries = ledgerEntries;
     this.holdings = holdings;
     this.trades = trades;
     this.market = market;
+    this.watchlist = watchlist;
     this.clock = clock;
   }
 
@@ -102,8 +107,22 @@ public class PortfolioService {
         Decimals.money(holdingsValue),
         Decimals.money(cash.add(holdingsValue)),
         views,
-        List.of(),
+        watchlist(userId),
         board.freshness());
+  }
+
+  /**
+   * The watchlist card's quotes (FR-09). The market list is only read when there is a watchlist.
+   */
+  private List<AssetQuote> watchlist(UUID userId) {
+    List<String> symbols = watchlist.get(userId).symbols();
+    if (symbols.isEmpty()) {
+      return List.of();
+    }
+    Map<String, AssetQuote> quotes = new HashMap<>();
+    market.listAssets().assets().forEach(q -> quotes.put(q.symbol(), q));
+    // A coin with no quote right now is left out rather than shown without a price
+    return symbols.stream().filter(quotes::containsKey).map(quotes::get).toList();
   }
 
   /**

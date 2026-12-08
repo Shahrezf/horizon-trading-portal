@@ -2,7 +2,9 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { ArrowRightIcon } from "lucide-react";
+import { ArrowRightIcon, StarIcon, XIcon } from "lucide-react";
+import { toast } from "sonner";
+import { EmptyState } from "@/components/empty-state";
 import { useCurrentUser } from "@/components/session-provider";
 import { PageHeader } from "@/components/page-header";
 import { ChangePill, trendColor } from "@/components/market/change-pill";
@@ -27,6 +29,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { ApiError } from "@/lib/api/client";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   toChartNumber,
@@ -41,6 +44,7 @@ import {
   usePortfolio,
   type Portfolio,
 } from "@/lib/api/portfolio";
+import { removeFromWatchlist } from "@/lib/api/watchlist";
 import {
   formatMoney,
   formatPercent,
@@ -97,6 +101,7 @@ export function DashboardView() {
         <AllocationCard portfolio={portfolio} />
       </div>
 
+      <WatchlistCard portfolio={portfolio} />
       <HoldingsCard portfolio={portfolio} assets={assets} />
     </div>
   );
@@ -338,6 +343,101 @@ function MoversCard({
                     <Skeleton className="h-8 w-20" />
                   </li>
                 ))}
+          </ul>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+/** The coins the user follows (FR-09, TC017). Coins are added with the star on a coin page. */
+function WatchlistCard({
+  portfolio,
+}: {
+  portfolio: ReturnType<typeof usePortfolio>;
+}) {
+  const [removing, setRemoving] = useState<string>();
+  const watchlist = portfolio.data?.watchlist;
+
+  async function remove(symbol: string) {
+    setRemoving(symbol);
+    try {
+      await removeFromWatchlist(symbol);
+      portfolio.reload();
+    } catch (e) {
+      toast.error(
+        e instanceof ApiError ? e.message : "Could not update your watchlist.",
+      );
+    } finally {
+      setRemoving(undefined);
+    }
+  }
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Watchlist</CardTitle>
+        <CardDescription>Coins you follow</CardDescription>
+      </CardHeader>
+      <CardContent>
+        {portfolio.error && !watchlist ? (
+          <LoadError
+            error={portfolio.error}
+            onRetry={portfolio.reload}
+            what="your watchlist"
+          />
+        ) : !watchlist ? (
+          <Skeleton className="h-40 rounded-xl" />
+        ) : watchlist.length === 0 ? (
+          <EmptyState
+            icon={<StarIcon aria-hidden className="size-5" />}
+            title="No coins yet"
+            description="Open a coin and press Watch to follow its price here."
+            action={
+              <Button asChild variant="outline" size="sm">
+                <Link href="/markets">Browse markets</Link>
+              </Button>
+            }
+          />
+        ) : (
+          <ul className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+            {watchlist.map((a) => (
+              <li
+                key={a.symbol}
+                className="flex items-center gap-1 rounded-lg border pr-1"
+              >
+                <Link
+                  href={`/markets/${a.symbol}`}
+                  className="flex min-w-0 flex-1 items-center gap-3 rounded-lg px-3 py-2.5 transition-colors hover:bg-accent/50"
+                >
+                  <CoinIcon symbol={a.symbol} imageUrl={a.imageUrl} size={28} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-medium">
+                      {a.symbol}
+                    </span>
+                    <span className="block truncate text-xs text-muted-foreground">
+                      {a.name}
+                    </span>
+                  </span>
+                  <span className="flex flex-col items-end gap-0.5">
+                    <span className="figure text-sm font-medium">
+                      {formatPrice(a.price)}
+                    </span>
+                    <ChangePill value={a.change24hPercent} />
+                  </span>
+                </Link>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="size-7 text-muted-foreground"
+                  aria-label={`Remove ${a.symbol} from watchlist`}
+                  disabled={removing === a.symbol}
+                  onClick={() => void remove(a.symbol)}
+                >
+                  <XIcon />
+                </Button>
+              </li>
+            ))}
           </ul>
         )}
       </CardContent>

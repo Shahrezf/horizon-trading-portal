@@ -64,6 +64,7 @@ public class DemoAccountSeeder implements ApplicationRunner {
   private static final Logger log = LoggerFactory.getLogger(DemoAccountSeeder.class);
   private static final int HISTORY_DAYS = 30;
   private static final String PRICE_SOURCE = "history";
+  private static final List<String> WATCHLIST = List.of("BTC", "ETH", "SOL", "DOGE");
 
   /** What a seeding run did, for the log and tests. */
   public record Result(UUID userId, int trades, int conversions, int skipped, BigDecimal cash) {}
@@ -180,6 +181,14 @@ public class DemoAccountSeeder implements ApplicationRunner {
                 symbol,
                 pos.quantity,
                 pos.averageCost));
+    // A few coins on the dashboard's Watchlist card (FR-09)
+    for (String symbol : WATCHLIST) {
+      jdbc.update(
+          "INSERT INTO watchlist_items (user_id, symbol, created_at) VALUES (?, ?, ?)",
+          userId,
+          symbol,
+          ts(opened));
+    }
     return new Result(userId, account.trades, account.conversions, skipped, account.cash);
   }
 
