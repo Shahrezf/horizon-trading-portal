@@ -89,6 +89,10 @@ public class User {
     }
   }
 
+  public void rename(String displayName) {
+    this.displayName = displayName;
+  }
+
   /** Takes an already-encoded BCrypt hash, never a raw password (F4, F5). */
   public void changePassword(String passwordHash) {
     this.passwordHash = passwordHash;

@@ -2,13 +2,17 @@ package com.group6.horizon.auth;
 
 import com.group6.horizon.audit.AuditEvent;
 import com.group6.horizon.audit.AuditLogService;
+import com.group6.horizon.audit.AuditRateLimiter;
+import com.group6.horizon.audit.AuditRateLimiter.Key;
 import com.group6.horizon.auth.TokenService.Invalid;
 import com.group6.horizon.auth.TokenService.Reused;
 import com.group6.horizon.auth.TokenService.Rotated;
+import com.group6.horizon.auth.dto.ChangePasswordRequest;
 import com.group6.horizon.auth.dto.CurrentUserResponse;
 import com.group6.horizon.auth.dto.LoginRequest;
 import com.group6.horizon.auth.dto.OnboardingStatus;
 import com.group6.horizon.auth.dto.RegisterRequest;
+import com.group6.horizon.auth.dto.UpdateProfileRequest;
 import com.group6.horizon.common.ApiException;
 import com.group6.horizon.common.ClientInfo;
 import com.group6.horizon.common.ErrorCode;
@@ -37,6 +41,8 @@ public class AuthService {
   private final EmailVerificationService verification;
   private final OnboardingService onboarding;
   private final LoginThrottle loginThrottle;
+  private final AuditRateLimiter limiter;
+  private final LoginLimitProperties loginLimit;
 
   /** Compared against when the email is unknown, so a miss costs the same BCrypt time as a hit. */
   private final String dummyHash;
@@ -48,7 +54,9 @@ public class AuthService {
       PasswordEncoder passwordEncoder,
       EmailVerificationService verification,
       OnboardingService onboarding,
-      LoginThrottle loginThrottle) {
+      LoginThrottle loginThrottle,
+      AuditRateLimiter limiter,
+      LoginLimitProperties loginLimit) {
     this.users = users;
     this.tokens = tokens;
     this.audit = audit;
@@ -56,6 +64,8 @@ public class AuthService {
     this.verification = verification;
     this.onboarding = onboarding;
     this.loginThrottle = loginThrottle;
+    this.limiter = limiter;
+    this.loginLimit = loginLimit;
     this.dummyHash = passwordEncoder.encode(UUID.randomUUID().toString());
   }
 
@@ -121,6 +131,58 @@ public class AuthService {
     tokens
         .revokeSession(refreshToken)
         .ifPresent(userId -> audit.record(AuditEvent.LOGOUT, userId, Map.of(), client.ip()));
+  }
+
+  /** Settings: change the display name (F5). The email is not editable. */
+  @Transactional
+  public CurrentUserResponse updateProfile(
+      UUID userId, UpdateProfileRequest request, ClientInfo client) {
+    User user = users.findById(userId).orElseThrow(AuthService::unauthenticated);
+    user.rename(request.displayName().trim());
+    users.saveAndFlush(user);
+    audit.record(AuditEvent.PROFILE_UPDATED, userId, Map.of(), client.ip());
+    return view(user);
+  }
+
+  /**
+   * Settings: change the password (F5). Needs the current one, which is limited like a login (5
+   * wrong in 15 minutes, then 429), so a borrowed session cannot be used to guess it. Signs out
+   * every other device and returns a fresh session for this browser.
+   */
+  @Transactional
+  public Session changePassword(UUID userId, ChangePasswordRequest request, ClientInfo client) {
+    User user = users.findById(userId).orElseThrow(AuthService::unauthenticated);
+    limiter
+        .retryAfter(
+            AuditEvent.PASSWORD_CHANGE_FAILED,
+            Key.USER,
+            userId.toString(),
+            loginLimit.maxPerEmail(),
+            loginLimit.window())
+        .ifPresent(
+            wait -> {
+              throw ApiException.rateLimited("Too many wrong passwords.", wait);
+            });
+    if (!passwordEncoder.matches(request.currentPassword(), user.getPasswordHash())) {
+      audit.record(AuditEvent.PASSWORD_CHANGE_FAILED, userId, Map.of(), client.ip());
+      throw ApiException.invalidField("currentPassword", "Your current password is incorrect.");
+    }
+    if (passwordEncoder.matches(request.newPassword(), user.getPasswordHash())) {
+      throw ApiException.invalidField(
+          "newPassword", "Choose a password different from your current one.");
+    }
+    user.changePassword(passwordEncoder.encode(request.newPassword()));
+    users.saveAndFlush(user);
+    int revoked = tokens.revokeAllSessions(userId);
+    audit.record(
+        AuditEvent.PASSWORD_CHANGED, userId, Map.of("sessionsRevoked", revoked), client.ip());
+    return startSession(user, client);
+  }
+
+  /** Settings: "Sign out of all devices" (F5). Revokes every refresh family of the user. */
+  public void logoutAll(UUID userId, ClientInfo client) {
+    int revoked = tokens.revokeAllSessions(userId);
+    audit.record(AuditEvent.LOGOUT_ALL, userId, Map.of("sessionsRevoked", revoked), client.ip());
   }
 
   @Transactional(readOnly = true)

@@ -241,6 +241,57 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
+        /**
+         * Change the display name (F5)
+         * @description Settings page. Same rules as at sign-up (trimmed, 1 to 50 characters). The email
+         *     cannot be changed. Audited as `PROFILE_UPDATED`.
+         */
+        patch: operations["updateProfile"];
+        trace?: never;
+    };
+    "/api/v1/auth/password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Change the password of the signed-in user (F5)
+         * @description Settings page. Checks the current password with BCrypt. A wrong one is a 400 on
+         *     `currentPassword`, audited as `PASSWORD_CHANGE_FAILED`; after 5 wrong in 15
+         *     minutes the endpoint returns 429. On success every refresh session of the user
+         *     is revoked (other devices are signed out within 15 minutes) and this browser
+         *     gets a fresh session. Audited as `PASSWORD_CHANGED`.
+         */
+        post: operations["changePassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/logout-all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sign out of every device (F5)
+         * @description Revokes every refresh session of the signed-in user and clears this browser's
+         *     cookies. Other devices lose access when their access token expires (within 15
+         *     minutes). Audited as `LOGOUT_ALL`.
+         */
+        post: operations["logoutAll"];
+        delete?: never;
+        options?: never;
+        head?: never;
         patch?: never;
         trace?: never;
     };
@@ -599,6 +650,15 @@ export interface components {
         ResetPasswordRequest: {
             /** @description The `token` query parameter of the emailed /reset-password link */
             token: string;
+            /** Format: password */
+            newPassword: string;
+        };
+        UpdateProfileRequest: {
+            displayName: string;
+        };
+        ChangePasswordRequest: {
+            /** Format: password */
+            currentPassword: string;
             /** Format: password */
             newPassword: string;
         };
@@ -1263,6 +1323,81 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+        };
+    };
+    updateProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateProfileRequest"];
+            };
+        };
+        responses: {
+            /** @description The updated user */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CurrentUser"];
+                };
+            };
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["CsrfInvalid"];
+        };
+    };
+    changePassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangePasswordRequest"];
+            };
+        };
+        responses: {
+            /** @description Password changed */
+            204: {
+                headers: {
+                    /** @description New `hz_access` and `hz_refresh` for this browser */
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["CsrfInvalid"];
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    logoutAll: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Signed out everywhere, cookies cleared */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["CsrfInvalid"];
         };
     };
     listLinkedAccounts: {

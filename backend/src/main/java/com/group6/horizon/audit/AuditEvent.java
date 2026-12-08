@@ -10,6 +10,12 @@ public enum AuditEvent {
   FORBIDDEN,
   REFRESH_REUSE,
   LOGOUT,
+  /** "Sign out of all devices" on the settings page (F5). */
+  LOGOUT_ALL,
+  PROFILE_UPDATED,
+  PASSWORD_CHANGED,
+  /** Wrong current password on the settings page; limited like failed logins (F5). */
+  PASSWORD_CHANGE_FAILED,
   EMAIL_VERIFICATION_SENT,
   EMAIL_VERIFIED,
   EMAIL_VERIFICATION_FAILED,
