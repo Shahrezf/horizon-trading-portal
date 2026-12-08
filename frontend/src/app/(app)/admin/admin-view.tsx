@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import {
   ChevronLeftIcon,
   ChevronRightIcon,
@@ -29,6 +29,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Switch } from "@/components/ui/switch";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Table,
@@ -48,6 +49,7 @@ import {
 } from "@/lib/api/admin";
 import { ApiError } from "@/lib/api/client";
 import { formatDateTime } from "@/lib/format";
+import { readHideIp, writeHideIp } from "@/lib/hide-ip";
 
 /** Events refused or failed for security reasons; shown in red. */
 const SECURITY: AuditEventType[] = [
@@ -156,6 +158,7 @@ function AuditCard({
   onPage: (page: number) => void;
   audit: ReturnType<typeof useAuditLog>;
 }) {
+  const [hideIp, setHideIp] = useHideIp();
   const data = audit.data;
   const pages = data
     ? Math.max(1, Math.ceil(data.totalItems / AUDIT_PAGE_SIZE))
@@ -172,25 +175,33 @@ function AuditCard({
               : "Newest first"}
           </CardDescription>
         </div>
-        <label className="flex items-center gap-2 text-sm">
-          <span className="text-muted-foreground">Event</span>
-          <select
-            value={type}
-            onChange={(e) => onType(e.target.value as AuditEventType | "")}
-            className="h-8 rounded-lg border border-input bg-transparent px-2 text-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none dark:bg-input/30"
-          >
-            <option value="">All events</option>
-            {FILTERS.map((group) => (
-              <optgroup key={group.label} label={group.label}>
-                {group.types.map((t) => (
-                  <option key={t} value={t}>
-                    {label(t)}
-                  </option>
-                ))}
-              </optgroup>
-            ))}
-          </select>
-        </label>
+        <div className="flex flex-wrap items-center gap-4">
+          <div className="flex items-center gap-2 text-sm">
+            <Switch id="hide-ip" checked={hideIp} onCheckedChange={setHideIp} />
+            <label htmlFor="hide-ip" className="text-muted-foreground">
+              Hide IP addresses
+            </label>
+          </div>
+          <label className="flex items-center gap-2 text-sm">
+            <span className="text-muted-foreground">Event</span>
+            <select
+              value={type}
+              onChange={(e) => onType(e.target.value as AuditEventType | "")}
+              className="h-8 rounded-lg border border-input bg-transparent px-2 text-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none dark:bg-input/30"
+            >
+              <option value="">All events</option>
+              {FILTERS.map((group) => (
+                <optgroup key={group.label} label={group.label}>
+                  {group.types.map((t) => (
+                    <option key={t} value={t}>
+                      {label(t)}
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
+            </select>
+          </label>
+        </div>
       </CardHeader>
       <CardContent className={data?.items.length ? "px-0" : undefined}>
         {audit.error && !data ? (
@@ -220,7 +231,7 @@ function AuditCard({
             </TableHeader>
             <TableBody>
               {data.items.map((e) => (
-                <AuditRow key={e.id} entry={e} />
+                <AuditRow key={e.id} entry={e} hideIp={hideIp} />
               ))}
             </TableBody>
           </Table>
@@ -257,7 +268,7 @@ function AuditCard({
   );
 }
 
-function AuditRow({ entry }: { entry: AuditEntry }) {
+function AuditRow({ entry, hideIp }: { entry: AuditEntry; hideIp: boolean }) {
   const security = SECURITY.includes(entry.eventType);
   const admin = entry.eventType.startsWith("ADMIN_");
   return (
@@ -279,7 +290,15 @@ function AuditRow({ entry }: { entry: AuditEntry }) {
         {details(entry.detail)}
       </TableCell>
       <TableCell className="pr-6 text-xs text-muted-foreground">
-        {entry.ip ?? ""}
+        {entry.ip && (
+          <span
+            className={hideIp ? "blur-sm select-none" : undefined}
+            aria-hidden={hideIp || undefined}
+          >
+            {entry.ip}
+          </span>
+        )}
+        {entry.ip && hideIp && <span className="sr-only">Hidden</span>}
       </TableCell>
     </TableRow>
   );
@@ -384,4 +403,37 @@ function details(detail: AuditEntry["detail"]) {
         `${k}: ${v !== null && typeof v === "object" ? JSON.stringify(v) : String(v)}`,
     )
     .join(" · ");
+}
+
+// Hide IP addresses (G4): read from this browser, hidden on the server render and by default
+const hideIpListeners = new Set<() => void>();
+// The last choice made on this page, so the switch works even when storage refuses writes
+let hideIpOverride: boolean | undefined;
+
+function subscribeHideIp(listener: () => void) {
+  hideIpListeners.add(listener);
+  // Another tab changed it: drop this page's override and read storage again
+  const onStorage = () => {
+    hideIpOverride = undefined;
+    listener();
+  };
+  window.addEventListener("storage", onStorage);
+  return () => {
+    hideIpListeners.delete(listener);
+    window.removeEventListener("storage", onStorage);
+  };
+}
+
+function useHideIp(): [boolean, (hide: boolean) => void] {
+  const hide = useSyncExternalStore(
+    subscribeHideIp,
+    () => hideIpOverride ?? readHideIp(window.localStorage),
+    () => true,
+  );
+  const set = (next: boolean) => {
+    hideIpOverride = next;
+    writeHideIp(window.localStorage, next);
+    hideIpListeners.forEach((l) => l());
+  };
+  return [hide, set];
 }
