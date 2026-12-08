@@ -264,8 +264,9 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Prices for all tracked coins
+         * Prices for all 30 tracked coins (F6)
          * @description Served from the backend cache (one batched CoinGecko call), never fetched per user.
+         *     Ordered by market cap. The list is fixed, so a coin someone holds never drops out.
          */
         get: operations["listAssets"];
         put?: never;
@@ -632,6 +633,8 @@ export interface components {
             imageUrl?: string | null;
             /** @description About 42 prices over the last 7 days, oldest first, for small trend charts. Empty when unavailable. */
             sparkline?: components["schemas"]["Price"][];
+            /** @description Market cap in USD, for sorting the markets list (F6). "0.00" when unknown. */
+            marketCap: components["schemas"]["Money"];
         };
         AssetList: {
             assets: components["schemas"]["AssetQuote"][];

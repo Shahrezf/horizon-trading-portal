@@ -256,7 +256,7 @@ function UnknownCoin({ symbol }: { symbol: string }) {
         />
         <CardTitle>We don&apos;t list {symbol}</CardTitle>
         <CardDescription>
-          Horizon tracks ten major coins. Pick one from the markets list.
+          Horizon lists 30 major coins. Pick one from the markets list.
         </CardDescription>
       </CardHeader>
       <CardContent>

@@ -209,7 +209,8 @@ public class MarketService {
         Decimals.price(row.price()),
         Decimals.percent(row.change24hPercent()),
         row.imageUrl(),
-        spark);
+        spark,
+        Decimals.money(row.marketCap()));
   }
 
   /** Keeps the last good price list in the database; a failure here never fails the request. */

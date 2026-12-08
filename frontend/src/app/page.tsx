@@ -30,7 +30,7 @@ const FEATURES: Feature[] = [
   {
     icon: ChartCandlestickIcon,
     title: "Live market prices",
-    text: "Bitcoin, Ethereum and eight more coins, priced from CoinGecko and refreshed throughout the day.",
+    text: "Bitcoin, Ethereum and 28 more coins, priced from CoinGecko and refreshed throughout the day.",
   },
   {
     icon: ChartLineIcon,

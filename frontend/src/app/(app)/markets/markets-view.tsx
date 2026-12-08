@@ -2,7 +2,13 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { ChevronRightIcon, SearchIcon } from "lucide-react";
+import {
+  ArrowDownIcon,
+  ArrowUpDownIcon,
+  ArrowUpIcon,
+  ChevronRightIcon,
+  SearchIcon,
+} from "lucide-react";
 import { PageHeader } from "@/components/page-header";
 import { ChangePill } from "@/components/market/change-pill";
 import { CoinIcon } from "@/components/market/coin-icon";
@@ -25,23 +31,76 @@ import {
   useMarketAssets,
   type AssetQuote,
 } from "@/lib/api/market";
-import { formatPrice, isNegative } from "@/lib/format";
+import { formatCompactMoney, formatPrice, isNegative } from "@/lib/format";
+import { cn } from "@/lib/utils";
+
+type SortKey = "rank" | "name" | "price" | "change" | "marketCap";
+type Sort = { key: SortKey; dir: "asc" | "desc" };
+
+/** Each column's first click: names A to Z, numbers biggest first. */
+const FIRST_DIR: Record<SortKey, Sort["dir"]> = {
+  rank: "asc",
+  name: "asc",
+  price: "desc",
+  change: "desc",
+  marketCap: "desc",
+};
+
+/** Display-only comparison; the figures themselves are shown from the API strings. */
+function compare(a: Ranked, b: Ranked, key: SortKey): number {
+  switch (key) {
+    case "rank":
+      return a.rank - b.rank;
+    case "name":
+      return a.asset.name.localeCompare(b.asset.name);
+    case "price":
+      return toChartNumber(a.asset.price) - toChartNumber(b.asset.price);
+    case "change":
+      return (
+        toChartNumber(a.asset.change24hPercent) -
+        toChartNumber(b.asset.change24hPercent)
+      );
+    case "marketCap":
+      return (
+        toChartNumber(a.asset.marketCap) - toChartNumber(b.asset.marketCap)
+      );
+  }
+}
+
+/** A coin with its place in the API's market-cap order, which # always shows. */
+type Ranked = { asset: AssetQuote; rank: number };
 
 export function MarketsView() {
   const { data, error, loading, reload } = useMarketAssets();
   const [query, setQuery] = useState("");
+  const [sort, setSort] = useState<Sort>({ key: "rank", dir: "asc" });
 
   const assets = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const all = data?.assets ?? [];
-    return q
-      ? all.filter(
-          (a) =>
+    const ranked: Ranked[] = (data?.assets ?? []).map((asset, i) => ({
+      asset,
+      rank: i + 1,
+    }));
+    const found = q
+      ? ranked.filter(
+          ({ asset: a }) =>
             a.symbol.toLowerCase().includes(q) ||
             a.name.toLowerCase().includes(q),
         )
-      : all;
-  }, [data, query]);
+      : ranked;
+    const sign = sort.dir === "asc" ? 1 : -1;
+    return [...found].sort(
+      (a, b) => sign * compare(a, b, sort.key) || a.rank - b.rank,
+    );
+  }, [data, query, sort]);
+
+  function sortBy(key: SortKey) {
+    setSort((s) =>
+      s.key === key
+        ? { key, dir: s.dir === "asc" ? "desc" : "asc" }
+        : { key, dir: FIRST_DIR[key] },
+    );
+  }
 
   return (
     <div className="flex flex-col gap-6">
@@ -82,10 +141,44 @@ export function MarketsView() {
             <Table>
               <TableHeader>
                 <TableRow className="hover:bg-transparent">
-                  <TableHead className="w-10 pl-4 text-right">#</TableHead>
-                  <TableHead>Coin</TableHead>
-                  <TableHead className="text-right">Price</TableHead>
-                  <TableHead className="text-right">24h</TableHead>
+                  <SortHead
+                    label="#"
+                    title="Market cap rank"
+                    sortKey="rank"
+                    sort={sort}
+                    onSort={sortBy}
+                    className="w-14 pl-4"
+                    align="right"
+                  />
+                  <SortHead
+                    label="Coin"
+                    sortKey="name"
+                    sort={sort}
+                    onSort={sortBy}
+                  />
+                  <SortHead
+                    label="Price"
+                    sortKey="price"
+                    sort={sort}
+                    onSort={sortBy}
+                    align="right"
+                  />
+                  <SortHead
+                    label="24h"
+                    title="24 hour change"
+                    sortKey="change"
+                    sort={sort}
+                    onSort={sortBy}
+                    align="right"
+                  />
+                  <SortHead
+                    label="Market cap"
+                    sortKey="marketCap"
+                    sort={sort}
+                    onSort={sortBy}
+                    align="right"
+                    className="hidden md:table-cell"
+                  />
                   <TableHead className="hidden text-right sm:table-cell">
                     Last 7 days
                   </TableHead>
@@ -97,13 +190,13 @@ export function MarketsView() {
               <TableBody>
                 {loading
                   ? Array.from({ length: 6 }, (_, i) => <SkeletonRow key={i} />)
-                  : assets.map((a, i) => (
-                      <MarketRow key={a.symbol} asset={a} rank={i + 1} />
+                  : assets.map(({ asset, rank }) => (
+                      <MarketRow key={asset.symbol} asset={asset} rank={rank} />
                     ))}
                 {!loading && assets.length === 0 && (
                   <TableRow>
                     <TableCell
-                      colSpan={6}
+                      colSpan={7}
                       className="py-10 text-center text-muted-foreground"
                     >
                       No coins match &ldquo;{query}&rdquo;.
@@ -149,6 +242,12 @@ function MarketRow({ asset, rank }: { asset: AssetQuote; rank: number }) {
       <TableCell className="text-right">
         <ChangePill value={asset.change24hPercent} />
       </TableCell>
+      <TableCell
+        className="figure hidden text-right text-muted-foreground md:table-cell"
+        title={asset.marketCap}
+      >
+        {formatCompactMoney(asset.marketCap)}
+      </TableCell>
       <TableCell className="hidden sm:table-cell">
         <div className="flex justify-end">
           <Sparkline
@@ -164,6 +263,54 @@ function MarketRow({ asset, rank }: { asset: AssetQuote; rank: number }) {
         />
       </TableCell>
     </TableRow>
+  );
+}
+
+/** A column header that sorts the table, with aria-sort for screen readers. */
+function SortHead({
+  label,
+  title,
+  sortKey,
+  sort,
+  onSort,
+  align = "left",
+  className,
+}: {
+  label: string;
+  title?: string;
+  sortKey: SortKey;
+  sort: Sort;
+  onSort: (key: SortKey) => void;
+  align?: "left" | "right";
+  className?: string;
+}) {
+  const active = sort.key === sortKey;
+  const Icon = !active
+    ? ArrowUpDownIcon
+    : sort.dir === "asc"
+      ? ArrowUpIcon
+      : ArrowDownIcon;
+  return (
+    <TableHead
+      className={cn(align === "right" && "text-right", className)}
+      aria-sort={
+        active ? (sort.dir === "asc" ? "ascending" : "descending") : "none"
+      }
+    >
+      <button
+        type="button"
+        onClick={() => onSort(sortKey)}
+        title={title ? `Sort by ${title.toLowerCase()}` : `Sort by ${label}`}
+        className={cn(
+          "inline-flex items-center gap-1 rounded hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none",
+          align === "right" && "flex-row-reverse",
+          active ? "text-foreground" : "text-muted-foreground",
+        )}
+      >
+        {label}
+        <Icon aria-hidden className={cn("size-3.5", !active && "opacity-50")} />
+      </button>
+    </TableHead>
   );
 }
 
@@ -194,6 +341,9 @@ function SkeletonRow() {
       </TableCell>
       <TableCell>
         <Skeleton className="ml-auto h-5 w-16" />
+      </TableCell>
+      <TableCell className="hidden md:table-cell">
+        <Skeleton className="ml-auto h-4 w-16" />
       </TableCell>
       <TableCell className="hidden sm:table-cell">
         <Skeleton className="ml-auto h-10 w-28" />

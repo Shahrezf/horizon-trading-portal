@@ -7,6 +7,7 @@ import java.util.List;
  * Percent}).
  *
  * @param sparkline about 42 prices over the last 7 days, oldest first, for small trend charts
+ * @param marketCap in USD, for sorting the markets list (F6); "0.00" when CoinGecko has none
  */
 public record AssetQuote(
     String symbol,
@@ -14,4 +15,5 @@ public record AssetQuote(
     String price,
     String change24hPercent,
     String imageUrl,
-    List<String> sparkline) {}
+    List<String> sparkline,
+    String marketCap) {}

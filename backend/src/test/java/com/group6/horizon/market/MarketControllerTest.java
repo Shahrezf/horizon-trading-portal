@@ -54,7 +54,13 @@ class MarketControllerTest {
             new AssetList(
                 List.of(
                     new AssetQuote(
-                        "BTC", "Bitcoin", "65012.34", "1.2500", null, List.of("64000.00"))),
+                        "BTC",
+                        "Bitcoin",
+                        "65012.34",
+                        "1.2500",
+                        null,
+                        List.of("64000.00"),
+                        "1280000000000.00")),
                 new Freshness(false, "live", Instant.parse("2026-11-03T12:00:00Z"))));
 
     mvc.perform(get("/api/v1/market/assets").with(jwt()))
@@ -62,6 +68,7 @@ class MarketControllerTest {
         .andExpect(jsonPath("$.assets[0].symbol").value("BTC"))
         .andExpect(jsonPath("$.assets[0].price").value("65012.34"))
         .andExpect(jsonPath("$.assets[0].sparkline[0]").value("64000.00"))
+        .andExpect(jsonPath("$.assets[0].marketCap").value("1280000000000.00"))
         .andExpect(jsonPath("$.freshness.source").value("live"))
         .andExpect(jsonPath("$.freshness.stale").value(false))
         .andExpect(jsonPath("$.freshness.asOf").value("2026-11-03T12:00:00Z"));
