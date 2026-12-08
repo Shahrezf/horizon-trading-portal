@@ -1,0 +1,8 @@
+{
+  "request": { "method": "GET", "urlPathPattern": "/coingecko/api/v3/coins/[a-z0-9-]+/market_chart" },
+  "response": {
+    "status": 200,
+    "headers": { "Content-Type": "application/json" },
+    "bodyFileName": "coingecko-market-chart.json"
+  }
+}

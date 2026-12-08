@@ -31,6 +31,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   toChartNumber,
   useMarketAssets,
+  candlePoints,
   useOhlc,
   type AssetQuote,
   type RangeDays,
@@ -256,8 +257,8 @@ function MarketChartCard({ assets }: { assets: AssetQuote[] | undefined }) {
           />
         ) : (
           <PriceChart
-            candles={ohlc.data?.candles}
-            days={days}
+            key={`${symbol}-${days}`}
+            points={ohlc.data && candlePoints(ohlc.data.candles)}
             loading={ohlc.loading}
           />
         )}

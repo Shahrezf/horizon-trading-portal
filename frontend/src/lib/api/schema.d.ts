@@ -311,6 +311,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/market/assets/{symbol}/series": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Price line for the Live chart (F7, FR-05)
+         * @description Prices for the last day, about one every 5 minutes, oldest first. Cached
+         *     for 3 minutes. The coin page adds new prices to the end as it polls the asset.
+         */
+        get: operations["getAssetSeries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/trades/preview": {
         parameters: {
             query?: never;
@@ -665,6 +686,23 @@ export interface components {
             /** @example 7 */
             days: number;
             candles: components["schemas"]["Candle"][];
+            freshness: components["schemas"]["Freshness"];
+        };
+        PricePoint: {
+            /**
+             * Format: int64
+             * @description Unix seconds
+             * @example 1767225600
+             */
+            time: number;
+            price: components["schemas"]["Price"];
+        };
+        PriceSeries: {
+            /** @example BTC */
+            symbol: string;
+            /** @example 1 */
+            days: number;
+            points: components["schemas"]["PricePoint"][];
             freshness: components["schemas"]["Freshness"];
         };
         /**
@@ -1328,6 +1366,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OhlcSeries"];
+                };
+            };
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getAssetSeries: {
+        parameters: {
+            query?: {
+                /** @description Time range. Only 1 day for now. */
+                days?: 1;
+            };
+            header?: never;
+            path: {
+                /** @description Coin ticker, case-insensitive (e.g. BTC, eth) */
+                symbol: components["parameters"]["Symbol"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Price points, oldest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PriceSeries"];
                 };
             };
             400: components["responses"]["ValidationError"];

@@ -82,6 +82,8 @@ app:
     # and only while someone is using the app; candles every 10 min per coin and range.
     markets-ttl: 2m
     ohlc-ttl: 10m
+    # 5-minute prices for the coin page's Live chart (F7), per coin, only while someone views it
+    series-ttl: 3m
     stale-after: 10m
     retry-after-failure: 30s
     timeout: 5s

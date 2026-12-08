@@ -446,6 +446,33 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
 
+  /api/v1/market/assets/{symbol}/series:
+    get:
+      tags: [market]
+      operationId: getAssetSeries
+      summary: Price line for the Live chart (F7, FR-05)
+      description: |
+        Prices for the last day, about one every 5 minutes, oldest first. Cached
+        for 3 minutes. The coin page adds new prices to the end as it polls the asset.
+      parameters:
+        - $ref: "#/components/parameters/Symbol"
+        - name: days
+          in: query
+          description: Time range. Only 1 day for now.
+          schema:
+            type: integer
+            enum: [1]
+            default: 1
+      responses:
+        "200":
+          description: Price points, oldest first
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PriceSeries" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
   # ---------------------------------------------------------------- trades
   /api/v1/trades/preview:
     post:
@@ -1027,6 +1054,24 @@ components:
         candles:
           type: array
           items: { $ref: "#/components/schemas/Candle" }
+        freshness: { $ref: "#/components/schemas/Freshness" }
+
+    PricePoint:
+      type: object
+      required: [time, price]
+      properties:
+        time: { type: integer, format: int64, description: Unix seconds, example: 1767225600 }
+        price: { $ref: "#/components/schemas/Price" }
+
+    PriceSeries:
+      type: object
+      required: [symbol, days, points, freshness]
+      properties:
+        symbol: { type: string, example: BTC }
+        days: { type: integer, example: 1 }
+        points:
+          type: array
+          items: { $ref: "#/components/schemas/PricePoint" }
         freshness: { $ref: "#/components/schemas/Freshness" }
 
     # -------------------------------------------------------------- trades

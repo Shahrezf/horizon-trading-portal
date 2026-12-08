@@ -5,12 +5,15 @@ import com.group6.horizon.common.ErrorCode;
 import com.group6.horizon.market.CoinGeckoClient.CandleRow;
 import com.group6.horizon.market.CoinGeckoClient.CoinGeckoException;
 import com.group6.horizon.market.CoinGeckoClient.MarketRow;
+import com.group6.horizon.market.CoinGeckoClient.PriceRow;
 import com.group6.horizon.market.dto.AssetDetail;
 import com.group6.horizon.market.dto.AssetList;
 import com.group6.horizon.market.dto.AssetQuote;
 import com.group6.horizon.market.dto.Candle;
 import com.group6.horizon.market.dto.Freshness;
 import com.group6.horizon.market.dto.OhlcSeries;
+import com.group6.horizon.market.dto.PricePoint;
+import com.group6.horizon.market.dto.PriceSeries;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Duration;
@@ -55,6 +58,7 @@ public class MarketService {
   private final PriceSnapshotStore snapshots;
   private final CachedSource<List<MarketRow>> markets;
   private final Map<String, CachedSource<List<CandleRow>>> ohlc = new ConcurrentHashMap<>();
+  private final Map<String, CachedSource<List<PriceRow>>> series = new ConcurrentHashMap<>();
 
   public MarketService(
       CoinGeckoClient client,
@@ -127,6 +131,33 @@ public class MarketService {
                         Decimals.price(c.close())))
             .toList();
     return new OhlcSeries(asset.name(), days, candles, r.freshness());
+  }
+
+  /**
+   * About a point every 5 minutes over the last day, for the live chart (F7). Cached per coin for
+   * {@code series-ttl}, with the same fallbacks as the candles.
+   */
+  public PriceSeries getSeries(String symbol, int days) {
+    TrackedAsset asset = tracked(symbol);
+    if (days != 1) {
+      throw new ApiException(
+          HttpStatus.BAD_REQUEST, ErrorCode.VALIDATION_FAILED, "days must be 1.");
+    }
+    CachedSource<List<PriceRow>> source =
+        series.computeIfAbsent(
+            asset.name() + ":" + days,
+            key -> new CachedSource<>("series " + key, props.seriesTtl()));
+    Result<List<PriceRow>> r =
+        source.get(
+            () -> client.marketChart(asset.coinGeckoId(), days),
+            rows -> {},
+            Optional::empty,
+            () -> MockMarketData.series(asset, clock.instant()));
+    List<PricePoint> points =
+        r.value().stream()
+            .map(p -> new PricePoint(p.time() / 1000, Decimals.price(p.price())))
+            .toList();
+    return new PriceSeries(asset.name(), days, points, r.freshness());
   }
 
   /**
