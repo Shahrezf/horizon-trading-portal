@@ -45,8 +45,8 @@ import {
   type TradePreview,
   type TradeRequest,
 } from "@/lib/api/trade";
-import { usePortfolio } from "@/lib/api/portfolio";
-import { useApi } from "@/lib/api/use-api";
+import type { Portfolio } from "@/lib/api/portfolio";
+import { useApi, type ApiState } from "@/lib/api/use-api";
 import {
   formatClock,
   formatMoney,
@@ -95,10 +95,15 @@ function toOrder(
  * Buy/sell panel on the asset page (FR-06, FR-07, T14). "Review order" asks the backend
  * for a preview at its own price; confirming in the review executes it.
  */
-export function TradePanel({ asset }: { asset: AssetDetail | undefined }) {
+export function TradePanel({
+  asset,
+  portfolio,
+}: {
+  asset: AssetDetail | undefined;
+  /** The page's GET /portfolio, for "You own" and Max on a sell (FR-04, F1) */
+  portfolio: ApiState<Portfolio>;
+}) {
   const wallet = useApi<Wallet>("/wallet", { refreshMs: WALLET_REFRESH_MS });
-  // For "You hold" and Max on a sell (FR-04)
-  const portfolio = usePortfolio();
   const [side, setSide] = useState<Side>("BUY");
   const [unit, setUnit] = useState<Unit>("USD");
   const [value, setValue] = useState("");
@@ -115,9 +120,8 @@ export function TradePanel({ asset }: { asset: AssetDetail | undefined }) {
   const noWallet =
     wallet.error?.code === "ACCOUNT_NOT_FOUND" || wallet.error?.status === 404;
   const disabled = !asset || stale || noWallet || busy;
-  const held = portfolio.data?.holdings.find(
-    (h) => h.symbol === symbol,
-  )?.quantity;
+  const holding = portfolio.data?.holdings.find((h) => h.symbol === symbol);
+  const held = holding?.quantity;
 
   async function onReview(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -221,23 +225,24 @@ export function TradePanel({ asset }: { asset: AssetDetail | undefined }) {
             <FieldError>{fieldError}</FieldError>
           </Field>
 
-          {side === "BUY" ? (
+          {side === "BUY" && (
             <CashLine wallet={wallet.data} loading={wallet.loading} />
-          ) : (
-            <HeldLine
-              symbol={symbol}
-              held={held}
-              loading={portfolio.loading}
-              disabled={disabled}
-              onMax={() => {
-                if (!held) return;
-                setUnit("COIN");
-                setValue(held);
-                setFieldError(undefined);
-                setFormError(undefined);
-              }}
-            />
           )}
+          <HeldLine
+            symbol={symbol}
+            held={held}
+            value={holding?.value}
+            loading={portfolio.loading}
+            showMax={side === "SELL"}
+            disabled={disabled}
+            onMax={() => {
+              if (!held) return;
+              setUnit("COIN");
+              setValue(held);
+              setFieldError(undefined);
+              setFormError(undefined);
+            }}
+          />
 
           {stale && (
             <p className="flex items-start gap-2 rounded-lg bg-amber-50 p-3 text-xs text-amber-900 dark:bg-amber-950 dark:text-amber-200">
@@ -328,31 +333,44 @@ function Estimate({
 function HeldLine({
   symbol,
   held,
+  value,
   loading,
+  showMax,
   disabled,
   onMax,
 }: {
   symbol: string | undefined;
   /** Quantity held, or undefined for none. */
   held: string | undefined;
+  /** What the holding is worth at the current price. */
+  value: string | undefined;
   loading: boolean;
+  showMax: boolean;
   disabled: boolean;
   onMax: () => void;
 }) {
   if (loading) return <Skeleton className="h-5 w-40" />;
   return (
     <p className="flex items-center gap-2 text-sm text-muted-foreground">
-      <CoinsIcon aria-hidden className="size-4" />
-      You hold:{" "}
-      <span className="figure font-medium text-foreground">
-        {held ? formatQuantity(held) : "0"} {symbol}
+      <CoinsIcon aria-hidden className="size-4 shrink-0" />
+      <span className="min-w-0 flex-1">
+        You own{" "}
+        <span className="figure font-medium whitespace-nowrap text-foreground">
+          {held ? formatQuantity(held) : "0"} {symbol}
+        </span>
+        {held && value && (
+          <span className="figure whitespace-nowrap">
+            {" "}
+            (≈ {formatMoney(value)})
+          </span>
+        )}
       </span>
-      {held && (
+      {held && showMax && (
         <Button
           type="button"
           variant="ghost"
           size="sm"
-          className="ml-auto h-7"
+          className="h-7 shrink-0"
           disabled={disabled}
           onClick={onMax}
         >
