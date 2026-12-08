@@ -380,6 +380,26 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/CsrfInvalid" }
 
+  /api/v1/auth/me/tour:
+    post:
+      tags: [auth]
+      operationId: markTourSeen
+      summary: Mark the guided tour as seen (G10)
+      description: |
+        Called when the user finishes or skips the first-sign-in tour, so it is not offered
+        again on any device. Safe to repeat; the first time is kept. Restarting the tour
+        from Settings needs no call.
+      security:
+        - csrfToken: []
+      responses:
+        "200":
+          description: The updated user, with `tourSeen` true
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CurrentUser" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/CsrfInvalid" }
+
   /api/v1/auth/password:
     post:
       tags: [auth]
@@ -1328,7 +1348,7 @@ components:
         password: { type: string, minLength: 1, maxLength: 128 }
     CurrentUser:
       type: object
-      required: [id, email, displayName, role, emailVerified, onboarding, displayCurrency]
+      required: [id, email, displayName, role, emailVerified, onboarding, displayCurrency, tourSeen]
       properties:
         id: { type: string, format: uuid }
         email: { type: string, format: email }
@@ -1341,6 +1361,9 @@ components:
           description: False until the emailed link is opened. Route to /verify-email/sent while false.
         onboarding: { $ref: "#/components/schemas/OnboardingStatus" }
         displayCurrency: { $ref: "#/components/schemas/DisplayCurrency" }
+        tourSeen:
+          type: boolean
+          description: False until the guided tour is finished or skipped (G10). Offer the tour while false.
     OnboardingStatus:
       type: object
       required: [bankLinked, walletFunded, complete]

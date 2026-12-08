@@ -77,7 +77,7 @@ export function DashboardView() {
         description={today.format(new Date())}
       >
         {market.data && <FreshnessBadge freshness={market.data.freshness} />}
-        <Button asChild size="sm">
+        <Button asChild size="sm" data-tour="make-trade">
           <Link href="/markets">
             Make a trade
             <ArrowRightIcon data-icon="inline-end" />

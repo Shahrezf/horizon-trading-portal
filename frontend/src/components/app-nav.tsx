@@ -76,6 +76,7 @@ export function SidebarNav() {
           <Link
             key={href}
             href={href}
+            data-tour={`nav-${href.slice(1)}`}
             aria-current={isActive(pathname, href) ? "page" : undefined}
             className="flex h-9 items-center gap-3 rounded-lg px-3 text-sm font-medium text-sidebar-foreground/80 transition-colors hover:bg-sidebar-accent/60 hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:outline-none aria-[current=page]:bg-sidebar-accent aria-[current=page]:text-sidebar-accent-foreground"
           >
@@ -94,7 +95,12 @@ export function MobileNav() {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="outline" size="icon" aria-label="Open navigation">
+        <Button
+          variant="outline"
+          size="icon"
+          aria-label="Open navigation"
+          data-tour="mobile-nav"
+        >
           <MenuIcon />
         </Button>
       </DropdownMenuTrigger>
