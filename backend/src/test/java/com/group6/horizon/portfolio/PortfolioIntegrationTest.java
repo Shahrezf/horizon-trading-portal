@@ -41,8 +41,8 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 /**
- * The portfolio dashboard API against Postgres (FR-04, TC010, TC023), with prices from a mocked
- * {@link MarketService} so every value is known.
+ * The portfolio dashboard API against Postgres (FR-04, TC010), with prices from a mocked {@link
+ * MarketService} so every value is known.
  */
 @SpringBootTest
 @AutoConfigureMockMvc

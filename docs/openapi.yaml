@@ -850,7 +850,7 @@ paths:
     get:
       tags: [portfolio]
       operationId: getPortfolio
-      summary: Portfolio dashboard data (FR-04, TC010, TC023)
+      summary: Portfolio dashboard data (FR-04, TC010)
       description: |
         Cash from Horizon's wallet ledger, holdings valued at the shared cached market
         prices (largest position first), and total value. Cash and holdings are read in
