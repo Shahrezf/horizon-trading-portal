@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -34,8 +34,19 @@ import {
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Slider } from "@/components/ui/slider";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import {
+  addQuickAmount,
+  amountAtPercent,
+  percentForAmount,
+  QUICK_AMOUNTS,
+  sliderEnabled,
+  sliderUnit,
+  type Limits,
+  type Unit,
+} from "@/lib/amounts";
 import { ApiError, type Wallet } from "@/lib/api/client";
 import type { AssetDetail } from "@/lib/api/market";
 import {
@@ -53,8 +64,6 @@ import {
   formatPrice,
   formatQuantity,
 } from "@/lib/format";
-
-type Unit = "USD" | "COIN";
 
 const WALLET_REFRESH_MS = 60_000;
 
@@ -122,6 +131,20 @@ export function TradePanel({
   const disabled = !asset || stale || noWallet || busy;
   const holding = portfolio.data?.holdings.find((h) => h.symbol === symbol);
   const held = holding?.quantity;
+  const limits: Limits = {
+    side,
+    cash: wallet.data?.buyingPower,
+    held,
+    price: asset?.price,
+  };
+
+  /** Slider, chips and Max set the amount and its unit together. */
+  function setAmount(next: { unit: Unit; value: string }) {
+    setUnit(next.unit);
+    setValue(next.value);
+    setFieldError(undefined);
+    setFormError(undefined);
+  }
 
   async function onReview(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -225,6 +248,22 @@ export function TradePanel({
             <FieldError>{fieldError}</FieldError>
           </Field>
 
+          <AmountSlider
+            limits={limits}
+            unit={unit}
+            value={value}
+            symbol={symbol}
+            disabled={disabled}
+            onChange={setAmount}
+          />
+          <QuickAmounts
+            limits={limits}
+            unit={unit}
+            value={value}
+            disabled={disabled}
+            onChange={setAmount}
+          />
+
           {side === "BUY" && (
             <CashLine wallet={wallet.data} loading={wallet.loading} />
           )}
@@ -236,11 +275,7 @@ export function TradePanel({
             showMax={side === "SELL"}
             disabled={disabled}
             onMax={() => {
-              if (!held) return;
-              setUnit("COIN");
-              setValue(held);
-              setFieldError(undefined);
-              setFormError(undefined);
+              if (held) setAmount({ unit: "COIN", value: held });
             }}
           />
 
@@ -300,6 +335,148 @@ export function TradePanel({
         />
       )}
     </Card>
+  );
+}
+
+const SNAP_POINTS = [25, 50, 75, 100];
+const SNAP_DISTANCE = 2;
+
+/**
+ * Drag to pick a share of your cash (buy) or coins (sell), F2. The slider and the amount
+ * box follow each other. Dragging near 25, 50, 75 or 100 percent snaps to it; the arrow
+ * keys still move one percent at a time, and Page Up and Down ten.
+ */
+function AmountSlider({
+  limits,
+  unit,
+  value,
+  symbol,
+  disabled,
+  onChange,
+}: {
+  limits: Limits;
+  unit: Unit;
+  value: string;
+  symbol: string | undefined;
+  disabled: boolean;
+  onChange: (next: { unit: Unit; value: string }) => void;
+}) {
+  const dragging = useRef(false);
+  const enabled = sliderEnabled(limits);
+  const percent = percentForAmount(limits, unit, value);
+  const buy = limits.side === "BUY";
+  const shown = Math.round(percent);
+  // Announce what is in the box when it is in the slider's unit, else the slider's amount
+  const amount =
+    unit === sliderUnit(limits.side) && percent > 0
+      ? value.trim()
+      : amountAtPercent(limits, shown);
+  const valueText = !amount
+    ? `${shown} percent`
+    : buy
+      ? `${shown} percent, ${formatMoney(amount)}`
+      : `${shown} percent, ${formatQuantity(amount)} ${symbol ?? ""}`.trim();
+
+  function pick(p: number) {
+    onChange({
+      unit: sliderUnit(limits.side),
+      value: amountAtPercent(limits, p),
+    });
+  }
+
+  return (
+    <div className="flex flex-col gap-2">
+      <Slider
+        min={0}
+        max={100}
+        step={1}
+        value={[percent]}
+        disabled={disabled || !enabled}
+        onPointerDown={() => (dragging.current = true)}
+        onPointerUp={() => (dragging.current = false)}
+        onValueChange={([p]) => {
+          const snap = dragging.current
+            ? SNAP_POINTS.find((s) => Math.abs(s - p) <= SNAP_DISTANCE)
+            : undefined;
+          pick(snap ?? p);
+        }}
+        thumbProps={{
+          "aria-label": buy
+            ? "Share of your cash to spend"
+            : `Share of your ${symbol ?? "coins"} to sell`,
+          "aria-valuetext": valueText,
+        }}
+      />
+      <div className="flex justify-between text-xs text-muted-foreground">
+        {[0, ...SNAP_POINTS].map((p) => (
+          <button
+            key={p}
+            type="button"
+            className="figure rounded px-1 hover:text-foreground disabled:pointer-events-none disabled:opacity-50"
+            disabled={disabled || !enabled}
+            onClick={() => pick(p)}
+            aria-label={
+              buy
+                ? `Spend ${p} percent of your cash`
+                : `Sell ${p} percent of your ${symbol ?? "coins"}`
+            }
+          >
+            {p}%
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** +$5 to +$1,000 chips that add to the amount, and Clear (F2, feedback item 6). */
+function QuickAmounts({
+  limits,
+  unit,
+  value,
+  disabled,
+  onChange,
+}: {
+  limits: Limits;
+  unit: Unit;
+  value: string;
+  disabled: boolean;
+  onChange: (next: { unit: Unit; value: string }) => void;
+}) {
+  return (
+    <div
+      role="group"
+      aria-label="Add to the amount"
+      className="flex flex-wrap gap-1.5"
+    >
+      {QUICK_AMOUNTS.map((usd) => {
+        const next = addQuickAmount(limits, unit, value, usd);
+        return (
+          <Button
+            key={usd}
+            type="button"
+            variant="outline"
+            size="sm"
+            className="figure h-7 px-2"
+            disabled={disabled || !next}
+            onClick={() => next && onChange(next)}
+            aria-label={`Add ${formatMoney(usd)}`}
+          >
+            +{formatMoney(usd).replace(".00", "")}
+          </Button>
+        );
+      })}
+      <Button
+        type="button"
+        variant="ghost"
+        size="sm"
+        className="h-7 px-2"
+        disabled={disabled || !value}
+        onClick={() => onChange({ unit, value: "" })}
+      >
+        Clear
+      </Button>
+    </div>
   );
 }
 
