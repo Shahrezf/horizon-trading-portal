@@ -95,6 +95,10 @@ Dec 7 with no failures; next are T20, T21, T17 and T22.
    concurrent-order tests already exist for the trade engine.
 3. **T21 usability check:** a first-time user goes from sign-up to a first trade without help.
 4. **T17 FastAPI contract stub** (for v2) and **T22 documentation** (READMEs, test report).
+5. **Feedback round 2 (backlog, not scheduled):** `docs/plans/feedback-round-2.md` lists 18
+   items from the Dec 8 review: guided first-time tour, landing page refresh, favicon, theme and CAD
+   settings, chart and dashboard polish, admin IP blur, and a half-day to 1 day estimate for a basic AI
+   advisor (a direct Gemini call).
 
 ## Known gaps
 
