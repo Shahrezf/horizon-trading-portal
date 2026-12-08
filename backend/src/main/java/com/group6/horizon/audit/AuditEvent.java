@@ -13,6 +13,10 @@ public enum AuditEvent {
   EMAIL_VERIFICATION_SENT,
   EMAIL_VERIFIED,
   EMAIL_VERIFICATION_FAILED,
+  /** Forgot password asked for, known email or not (F4). Also what its rate limit counts. */
+  PASSWORD_RESET_REQUESTED,
+  PASSWORD_RESET,
+  PASSWORD_RESET_FAILED,
   BANK_LINKED,
   DEPOSIT_COMPLETED,
   DEPOSIT_FAILED,

@@ -37,11 +37,18 @@ const NO_REFRESH_PATHS = new Set([
   "/auth/refresh",
   "/auth/logout",
   "/auth/verify-email",
+  "/auth/password/forgot",
+  "/auth/password/reset",
 ]);
 
 // Pages that work signed out; a failed session check there must not redirect.
 // /verify-email (the emailed link) is public, but /verify-email/sent needs a session.
-const PUBLIC_PAGES = ["/login", "/register"];
+const PUBLIC_PAGES = [
+  "/login",
+  "/register",
+  "/forgot-password",
+  "/reset-password",
+];
 const PUBLIC_EXACT_PAGES = ["/verify-email"];
 
 export class ApiError extends Error {

@@ -281,6 +281,62 @@ paths:
               schema: { $ref: "#/components/schemas/ProblemDetail" }
         "429": { $ref: "#/components/responses/RateLimited" }
 
+  /api/v1/auth/password/forgot:
+    post:
+      tags: [auth]
+      operationId: forgotPassword
+      summary: Email a password reset link (F4)
+      description: |
+        Public. Always 202, whether or not the email has an account, so the response
+        never reveals which emails exist. If it does, earlier reset links stop working
+        and a new single-use link `/reset-password?token=...` is emailed, valid for 1
+        hour. Limited to one request a minute and 5 an hour per email (known or not),
+        and 5 an hour per IP (429 with Retry-After). Every request is audited as
+        `PASSWORD_RESET_REQUESTED`.
+      security:
+        - csrfToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ForgotPasswordRequest" }
+      responses:
+        "202":
+          description: Accepted. If an account exists, a link is on its way.
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "403": { $ref: "#/components/responses/CsrfInvalid" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+
+  /api/v1/auth/password/reset:
+    post:
+      tags: [auth]
+      operationId: resetPassword
+      summary: Set a new password with the token from the emailed link (F4)
+      description: |
+        Public: the token is the credential. Sets the new password, marks the token
+        used, revokes every refresh session (signs out all devices; access tokens
+        already issued expire within 15 minutes), and marks the email verified. It does
+        not sign the user in. Audited as `PASSWORD_RESET`; failures as
+        `PASSWORD_RESET_FAILED` (NFR-09).
+      security:
+        - csrfToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ResetPasswordRequest" }
+      responses:
+        "204":
+          description: Password changed. Send the user to /login.
+        "400":
+          description: |
+            `RESET_TOKEN_INVALID` (unknown, already used or replaced by a newer email),
+            `RESET_TOKEN_EXPIRED`, or `VALIDATION_FAILED` (`fieldErrors.newPassword`).
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/ProblemDetail" }
+        "403": { $ref: "#/components/responses/CsrfInvalid" }
+
   /api/v1/auth/me:
     get:
       tags: [auth]
@@ -802,6 +858,8 @@ components:
             - EMAIL_ALREADY_VERIFIED
             - VERIFICATION_TOKEN_INVALID
             - VERIFICATION_TOKEN_EXPIRED
+            - RESET_TOKEN_INVALID
+            - RESET_TOKEN_EXPIRED
             - CSRF_INVALID
             - FORBIDDEN
             - NOT_FOUND
@@ -864,6 +922,20 @@ components:
           type: string
           maxLength: 128
           description: The `token` query parameter of the emailed /verify-email link
+    ForgotPasswordRequest:
+      type: object
+      required: [email]
+      properties:
+        email: { type: string, format: email, maxLength: 254 }
+    ResetPasswordRequest:
+      type: object
+      required: [token, newPassword]
+      properties:
+        token:
+          type: string
+          maxLength: 128
+          description: The `token` query parameter of the emailed /reset-password link
+        newPassword: { type: string, minLength: 8, maxLength: 128, format: password }
     LoginRequest:
       type: object
       required: [email, password]

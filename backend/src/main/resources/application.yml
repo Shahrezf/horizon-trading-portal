@@ -62,6 +62,14 @@ app:
       max-per-email: 5
       max-per-ip: 20
       window: 15m
+    password-reset:
+      # The emailed link: {link-base-url}/reset-password?token=...
+      link-base-url: ${FRONTEND_ORIGIN:http://localhost:3000}
+      token-ttl: 1h
+      # Per email: one request a minute, five an hour. Per IP: five an hour
+      cooldown: 60s
+      max-per-hour: 5
+      max-per-ip-per-hour: 5
     email-verification:
       # The emailed link: {link-base-url}/verify-email?token=...
       link-base-url: ${FRONTEND_ORIGIN:http://localhost:3000}

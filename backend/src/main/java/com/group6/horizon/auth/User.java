@@ -89,6 +89,11 @@ public class User {
     }
   }
 
+  /** Takes an already-encoded BCrypt hash, never a raw password (F4, F5). */
+  public void changePassword(String passwordHash) {
+    this.passwordHash = passwordHash;
+  }
+
   public Instant getCreatedAt() {
     return createdAt;
   }

@@ -78,7 +78,15 @@ export function LoginForm({ next }: { next: string }) {
               <FieldError>{errors.fields.email}</FieldError>
             </Field>
             <Field data-invalid={!!errors.fields.password}>
-              <FieldLabel htmlFor="password">Password</FieldLabel>
+              <div className="flex items-center justify-between gap-2">
+                <FieldLabel htmlFor="password">Password</FieldLabel>
+                <Link
+                  href="/forgot-password"
+                  className="text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+                >
+                  Forgot password?
+                </Link>
+              </div>
               <Input
                 id="password"
                 name="password"

@@ -2,8 +2,10 @@ package com.group6.horizon.auth;
 
 import com.group6.horizon.auth.AuthService.Session;
 import com.group6.horizon.auth.dto.CurrentUserResponse;
+import com.group6.horizon.auth.dto.ForgotPasswordRequest;
 import com.group6.horizon.auth.dto.LoginRequest;
 import com.group6.horizon.auth.dto.RegisterRequest;
+import com.group6.horizon.auth.dto.ResetPasswordRequest;
 import com.group6.horizon.auth.dto.VerifyEmailRequest;
 import com.group6.horizon.common.ApiException;
 import com.group6.horizon.common.ClientInfo;
@@ -30,12 +32,17 @@ public class AuthController {
   private final AuthService auth;
   private final CookieService cookies;
   private final EmailVerificationService verification;
+  private final PasswordResetService passwordReset;
 
   public AuthController(
-      AuthService auth, CookieService cookies, EmailVerificationService verification) {
+      AuthService auth,
+      CookieService cookies,
+      EmailVerificationService verification,
+      PasswordResetService passwordReset) {
     this.auth = auth;
     this.cookies = cookies;
     this.verification = verification;
+    this.passwordReset = passwordReset;
   }
 
   @PostMapping("/register")
@@ -95,6 +102,22 @@ public class AuthController {
   @PostMapping("/verify-email/resend")
   public ResponseEntity<Void> resendVerificationEmail(@AuthenticationPrincipal Jwt jwt) {
     verification.resend(UUID.fromString(jwt.getSubject()));
+    return ResponseEntity.noContent().build();
+  }
+
+  /** Public. Always 202, so the response never says whether the email has an account (F4). */
+  @PostMapping("/password/forgot")
+  public ResponseEntity<Void> forgotPassword(
+      @Valid @RequestBody ForgotPasswordRequest body, HttpServletRequest request) {
+    passwordReset.requestReset(body.email(), ClientInfo.from(request));
+    return ResponseEntity.accepted().build();
+  }
+
+  /** Public: the emailed token is the credential. Signs out every device; does not sign in. */
+  @PostMapping("/password/reset")
+  public ResponseEntity<Void> resetPassword(
+      @Valid @RequestBody ResetPasswordRequest body, HttpServletRequest request) {
+    passwordReset.reset(body.token(), body.newPassword(), ClientInfo.from(request));
     return ResponseEntity.noContent().build();
   }
 

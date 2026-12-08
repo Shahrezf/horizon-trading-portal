@@ -175,6 +175,55 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/password/forgot": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Email a password reset link (F4)
+         * @description Public. Always 202, whether or not the email has an account, so the response
+         *     never reveals which emails exist. If it does, earlier reset links stop working
+         *     and a new single-use link `/reset-password?token=...` is emailed, valid for 1
+         *     hour. Limited to one request a minute and 5 an hour per email (known or not),
+         *     and 5 an hour per IP (429 with Retry-After). Every request is audited as
+         *     `PASSWORD_RESET_REQUESTED`.
+         */
+        post: operations["forgotPassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/password/reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Set a new password with the token from the emailed link (F4)
+         * @description Public: the token is the credential. Sets the new password, marks the token
+         *     used, revokes every refresh session (signs out all devices; access tokens
+         *     already issued expire within 15 minutes), and marks the email verified. It does
+         *     not sign the user in. Audited as `PASSWORD_RESET`; failures as
+         *     `PASSWORD_RESET_FAILED` (NFR-09).
+         */
+        post: operations["resetPassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/me": {
         parameters: {
             query?: never;
@@ -511,7 +560,7 @@ export interface components {
              * @description Stable machine-readable code. The UI switches on this, not on `detail`.
              * @enum {string}
              */
-            code: "VALIDATION_FAILED" | "UNAUTHENTICATED" | "SESSION_REVOKED" | "INVALID_CREDENTIALS" | "EMAIL_TAKEN" | "EMAIL_ALREADY_VERIFIED" | "VERIFICATION_TOKEN_INVALID" | "VERIFICATION_TOKEN_EXPIRED" | "CSRF_INVALID" | "FORBIDDEN" | "NOT_FOUND" | "UNKNOWN_ASSET" | "ACCOUNT_NOT_FOUND" | "RATE_LIMITED" | "BANK_PROVIDER_ERROR" | "BROKER_ERROR" | "INSUFFICIENT_FUNDS" | "INSUFFICIENT_HOLDINGS" | "PRICE_STALE" | "IDEMPOTENCY_KEY_REUSED" | "INTERNAL_ERROR";
+            code: "VALIDATION_FAILED" | "UNAUTHENTICATED" | "SESSION_REVOKED" | "INVALID_CREDENTIALS" | "EMAIL_TAKEN" | "EMAIL_ALREADY_VERIFIED" | "VERIFICATION_TOKEN_INVALID" | "VERIFICATION_TOKEN_EXPIRED" | "RESET_TOKEN_INVALID" | "RESET_TOKEN_EXPIRED" | "CSRF_INVALID" | "FORBIDDEN" | "NOT_FOUND" | "UNKNOWN_ASSET" | "ACCOUNT_NOT_FOUND" | "RATE_LIMITED" | "BANK_PROVIDER_ERROR" | "BROKER_ERROR" | "INSUFFICIENT_FUNDS" | "INSUFFICIENT_HOLDINGS" | "PRICE_STALE" | "IDEMPOTENCY_KEY_REUSED" | "INTERNAL_ERROR";
             /** @description Field name to message, only for VALIDATION_FAILED */
             fieldErrors?: {
                 [key: string]: string;
@@ -542,6 +591,16 @@ export interface components {
         VerifyEmailRequest: {
             /** @description The `token` query parameter of the emailed /verify-email link */
             token: string;
+        };
+        ForgotPasswordRequest: {
+            /** Format: email */
+            email: string;
+        };
+        ResetPasswordRequest: {
+            /** @description The `token` query parameter of the emailed /reset-password link */
+            token: string;
+            /** Format: password */
+            newPassword: string;
         };
         LoginRequest: {
             /** Format: email */
@@ -1123,6 +1182,66 @@ export interface operations {
                 };
             };
             429: components["responses"]["RateLimited"];
+        };
+    };
+    forgotPassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ForgotPasswordRequest"];
+            };
+        };
+        responses: {
+            /** @description Accepted. If an account exists, a link is on its way. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["ValidationError"];
+            403: components["responses"]["CsrfInvalid"];
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    resetPassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResetPasswordRequest"];
+            };
+        };
+        responses: {
+            /** @description Password changed. Send the user to /login. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /**
+             * @description `RESET_TOKEN_INVALID` (unknown, already used or replaced by a newer email),
+             *     `RESET_TOKEN_EXPIRED`, or `VALIDATION_FAILED` (`fieldErrors.newPassword`).
+             */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            403: components["responses"]["CsrfInvalid"];
         };
     };
     getCurrentUser: {

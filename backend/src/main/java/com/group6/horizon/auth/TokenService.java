@@ -134,6 +134,15 @@ public class TokenService {
             });
   }
 
+  /**
+   * Revokes every refresh family of the user. Access tokens already issued stay valid until they
+   * expire (at most {@code app.auth.access-ttl}). Returns how many rows were revoked.
+   */
+  @Transactional
+  public int revokeAllSessions(UUID userId) {
+    return sessions.revokeAllForUser(userId, clock.instant());
+  }
+
   /** Lowercase hex SHA-256, matching the {@code refresh_sessions.token_hash} check. */
   public static String hash(String rawToken) {
     try {
