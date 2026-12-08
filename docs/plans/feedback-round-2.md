@@ -1,11 +1,57 @@
-# Feedback round 2: ideas for later
+# Feedback round 2: plan and backlog
 
-**Status:** backlog. Written Dec 8, 2026, from Shahrez's review of the live site after T19. Nothing
-here is scheduled yet. Pick items in a later round, confirm the details, and give each one an issue
-and a branch, the same way as round 1 (`docs/plans/feedback-round-1.md`).
+**Status:** build order approved by Shahrez on Dec 8 (below). Written Dec 8, 2026, from his review
+of the live site after T19. Each row gets a branch and a PR, the same way as round 1
+(`docs/plans/feedback-round-1.md`).
 
-Each item says what to change, what is there today, and a rough size: **S** (an hour or two),
-**M** (about half a day to a day), **L** (more than a day).
+Each backlog item says what to change, what is there today, and a rough size: **S** (an hour or
+two), **M** (about half a day to a day), **L** (more than a day).
+
+## Build order (approved Dec 8)
+
+The backlog items (R2-n) below become steps G1 to G10 in 9 PRs. Work top to bottom, one PR per
+row: a `feature/G<n>-...` branch, one Conventional Commit per step with its requirement IDs, and
+the CI checks in CLAUDE.md for every area it touches. Merge only when Shahrez says so, after CI is
+green (squash, delete the branch), then sync `main` before the next row.
+
+Cheap, frontend-only wording and layout fixes go first, then the chart work, then the settings
+that touch every page (theme, CAD), and the tour last.
+
+| PR | Step | Backlog | Change | Size | Requirements | Area | Schema / API | Tests |
+|---|---|---|---|---|---|---|---|---|
+| 1 | G1 | R2-13, R2-14, R2-15, R2-3 | Landing page and sign-in panel brought up to date; course credit and backend status line removed; favicon | M | NFR-07, NFR-08 | `app/page.tsx`, `app/(auth)/layout.tsx`, `components/system-status.tsx` (deleted), `app/icon.svg`, `app/apple-icon.png` | none | lint, prettier, tsc, Vitest, build; browser check of `/`, `/login` and the tab icon |
+| 2 | G2 | R2-6, R2-7, R2-2 | "Coin value" label; new price-freshness indicator; "Make a trade"; Markets rows look clickable with a hint line | S | FR-04, FR-05, NFR-07, TC026 | `dashboard-view.tsx`, `portfolio-cards.tsx`, `market/freshness-badge.tsx`, `markets/` | none | Vitest for the fresh/stale state of the indicator; browser check |
+| 3 | G3 | R2-4, R2-16 | Account menu that looks like a menu (avatar, name, email, chevron, Settings and Log out with icons); sidebar summary (cash, coin value, BTC/ETH, last update) | M | FR-01, FR-04, FR-05, NFR-07, NFR-08 | `user-menu.tsx`, `app-nav.tsx`, `app-shell.tsx` | none (reuses `/portfolio` and `/market` data) | Vitest if the summary has logic; browser check desktop and mobile |
+| 4 | G4 | R2-12 | "Hide IP addresses" switch on the admin audit table, on by default, kept in the browser | S | FR-12, NFR-09, TC021 | `app/(app)/admin/` | none | Vitest for the default; browser check as an admin |
+| 5 | G5 + G6 | R2-5, R2-8 | Zoom anchored at the newest price and following new points; Portfolio performance 7D/1M/3M with the same zoom | M | FR-04, FR-05, TC010, TC036 | `lib/chart-zoom.ts`, `market/price-chart.tsx`, `market/range-switcher.tsx`, `portfolio/performance-chart.tsx`, `portfolio/PortfolioService` (`HISTORY_DAYS` 30 → 90) | OpenAPI: `/portfolio/history` description says 90 days; `gen:api` | Vitest "zoom anchored at the end"; `PortfolioIntegrationTest.historyCoversAtMostThirtyDays` → 90; `./mvnw verify` |
+| 6 | G7 | R2-9 | Easier-to-read holdings table (larger text, taller rows, tabular figures, coin icons, cards on small screens) | S | FR-04, NFR-07 | `portfolio/holdings-table.tsx` | none | browser check desktop and mobile |
+| 7 | G8 | R2-10 | Light, Dark and System theme in Settings and the account menu | M | NFR-07, NFR-08 | `app/layout.tsx`, `globals.css`, every chart color, Settings page | none; new dependency `next-themes` (pinned, advisories checked) | browser check of every page in both themes; the disclaimer banner stays readable |
+| 8 | G9 | R2-11 | Show amounts in CAD everywhere USD is shown today; money stays USD underneath | M–L | FR-03, FR-04, FR-05, FR-06, FR-07, FR-08, NFR-08 | `lib/format.ts` (15 files use `formatMoney`), Settings, trade and deposit forms, market package for the USD→CAD rate | **V11** `users.display_currency` (USD or CAD); OpenAPI: the setting on `/auth/me` and the settings endpoint, the cached rate; `gen:api` | backend tests for the setting and the cached rate; Vitest for formatting; receipts show the rate and "settles in USD" |
+| 9 | G10 | R2-1 | Guided tour on first sign-in, skippable, restartable from Settings | L | NFR-07, TC030 (with T21) | new tour component, Settings, `auth` (the "tour seen" flag on `/auth/me`) | **V12** `users.tour_seen_at`; OpenAPI: `/auth/me` field + an endpoint to mark it seen; `gen:api`; a tour library if it gives the better result (pinned, advisories checked) | integration test for the flag (session only, CSRF); Vitest for step logic; keyboard and mobile check |
+
+**Decided Dec 8**
+
+- **G9 (CAD):** the choice is saved on the account (V11), so it follows the user to any device.
+  With CAD on, every amount that shows USD today shows CAD instead: balances, prices, P&L, charts
+  and their axes, quick amounts, the deposit limit, reviews and receipts. The ledger, trades and
+  the sandbox bank stay in USD (wallet design unchanged). Plan for typed amounts: the user types
+  CAD and the backend converts to USD with `BigDecimal` at the cached rate, which the review shows;
+  the receipt says the trade settled in USD and shows the rate. Confirm this part with Shahrez
+  before building G9, because it adds a currency field to the trade and deposit requests.
+- **G10 (tour):** use whichever option gives users the best result; a new package is fine.
+- **Later, not in this round:** the AI advisor (R2-18, its own plan and build later) and the
+  R2-17 ideas. If picked later, a *practice reset* and *limit/stop orders* change the wallet/money
+  design (append-only ledger, trades fill at live prices in `TradeService`), so they need a design
+  agreed first.
+
+**Rules that matter here**
+
+- G2 and G3 both edit the dashboard and shell, and G5 + G6 and G7 both edit the Portfolio page,
+  so keep to the order and don't run rows in parallel.
+- G8 (theme) touches every page, so it goes after the layout changes in G1 to G7.
+- Migrations: the next free number on `main` is **V11** (G9), then **V12** (G10). If the order
+  changes, take the next free number. Never edit a migration that is on `main`.
+- After the round: T20, T21 (TC030, using the tour from G10), T17, T22.
 
 ## A. First-time experience and navigation
 
