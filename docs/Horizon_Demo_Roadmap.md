@@ -6,8 +6,9 @@ original team split and are not followed while the project runs solo.
 **Status (Dec 7, 2026):** the full v1 trading loop is live. A new user can register, verify
 their email, link a sandbox bank, fund a practice wallet that is credited instantly, buy and sell
 crypto at live prices with an order review and a receipt, and follow their holdings, profit and
-loss, allocation and value history on the dashboard and the Portfolio page. What is left is
-testing, hardening and documentation (T17 to T22).
+loss, allocation and value history on the dashboard and the Portfolio page. T18 checked that
+loop end to end on the live site. What is left is testing, hardening and documentation (T17,
+T19 to T22).
 
 ## Where every task stands
 
@@ -30,7 +31,7 @@ testing, hardening and documentation (T17 to T22).
 | T15 | Portfolio dashboard | Done (#92): portfolio API, 30-day value history, dashboard and Portfolio page |
 | T16 | Audit logging | Done: auth, CSRF, forbidden (#95), email verification, bank link, deposit and trade events (#89) |
 | T17 | Spring Boot to FastAPI contract stub | Not started |
-| T18 | End-to-end integration on the deployed stack | Not started |
+| T18 | End-to-end integration on the deployed stack | Done (Dec 7). See "T18 results" below |
 | T19 | Run v1 test cases, update traceability | Not started |
 | T20 | Security and concurrency test pass | Partial: auth tests TC001 to TC006 |
 | T21 | Usability check | Not started |
@@ -66,16 +67,31 @@ testing, hardening and documentation (T17 to T22).
   value history is rebuilt from the ledger and trades at each day's close, so no daily snapshot
   job is needed.
 
+## T18 results (Dec 7)
+
+- **Live backend:** Render deployed the V7 commit (f450984), so V6 trades and V7
+  `price_snapshots` are in production. Trades and portfolio answer on the live site.
+- **Full loop, live:** a fresh account (TestAccount) registered, verified its email, linked the
+  sandbox bank, deposited $10,000, bought and sold BTC and bought LTC. Receipts reload, and cash
+  matches to the cent: $10,000 deposited, $6,300 bought, $1,299.82 sold, $4,999.82 left. Prices
+  and charts are live from CoinGecko.
+- **Full loop, local:** the same flow on the Docker stack, plus the oversell refusal, logout and
+  the route guard.
+- **Bugs found and fixed:**
+  - #98: the first request after Render sleeps got Vercel's 502 after 120 s. Reads now retry
+    while a "waking up" notice shows; writes are sent once (#101).
+  - #99: the allocation chart said "1 assets" (#100).
+  - #102: the performance chart used UTC days, so US users saw tomorrow's date in the evening.
+    `/portfolio/history?tz=` now builds days in the browser's time zone (#103).
+
 ## Next steps
 
-1. **T18 end-to-end on the live site:** the full loop on horizon.shahrez.com with a fresh
-   account, including a buy, a sell and a receipt reload.
-2. **T19 test cases and traceability:** run TC001 to TC031 and fill the traceability matrix.
+1. **T19 test cases and traceability:** run TC001 to TC031 and fill the traceability matrix.
    Backend tests already cover TC001 to TC010, TC013 to TC016, TC024 to TC026, TC029 and TC031.
-3. **T20 security and concurrency pass:** CSRF, session and IDOR checks on every endpoint;
+2. **T20 security and concurrency pass:** CSRF, session and IDOR checks on every endpoint;
    concurrent-order tests already exist for the trade engine.
-4. **T21 usability check:** a first-time user goes from sign-up to a first trade without help.
-5. **T17 FastAPI contract stub** (for v2) and **T22 documentation** (READMEs, test report).
+3. **T21 usability check:** a first-time user goes from sign-up to a first trade without help.
+4. **T17 FastAPI contract stub** (for v2) and **T22 documentation** (READMEs, test report).
 
 ## Known gaps
 
@@ -85,11 +101,13 @@ testing, hardening and documentation (T17 to T22).
 - The landing page keeps its "Sample data" portfolio preview on purpose. It is marketing, not a
   user's data. Every signed-in page now shows real data.
 - The frontend has no automated tests yet; the trade and portfolio screens were checked by hand.
-- A new account's performance chart starts the day after it is funded (one point per day).
+- A new account's performance chart starts the day after it is funded (one point per day, in
+  the user's time zone).
 - Locally, set `MAIL_PROVIDER=smtp` in `.env` so test sign-ups go to Mailpit
   (http://localhost:8025). With `resend`, fake test addresses bounce and hurt the sender's reputation.
-- Render's free plan sleeps when idle. The first request after that takes about 2 minutes, and the
-  deposit settler only runs while the backend is awake.
+- Render's free plan sleeps when idle. The first request after that takes about 2 minutes (the
+  frontend shows a "waking up" notice and retries reads), and the deposit settler only runs while
+  the backend is awake.
 
 ---
 
