@@ -47,6 +47,8 @@ services:
       DEMO_EMAIL: ${DEMO_EMAIL:-}
       DEMO_PASSWORD: ${DEMO_PASSWORD:-}
       DEMO_RESET: ${DEMO_RESET:-false}
+      # Admin page (FR-12, docs/setup/admin.md)
+      ADMIN_EMAILS: ${ADMIN_EMAILS:-}
       MAIL_HOST: mailpit
       MAIL_PORT: 1025
     ports:

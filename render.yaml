@@ -48,6 +48,9 @@ services:
       # Public URL of horizon-ai (free services have no private network). Unused until v2.
       - key: AI_SERVICE_URL
         sync: false
+      # Accounts with the ADMIN role (FR-12), comma-separated. See docs/setup/admin.md
+      - key: ADMIN_EMAILS
+        sync: false
       # SECURE_COOKIES is deliberately unset: it defaults to true.
       # API_DOCS_ENABLED is deliberately unset: Swagger UI and /v3/api-docs stay off.
 

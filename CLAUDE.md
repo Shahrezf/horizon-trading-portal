@@ -61,8 +61,9 @@ AI service (`cd ai-service`): `ruff check .`, `ruff format --check .`, `pytest`
 ## Backend conventions
 
 - Package per feature under `com.group6.horizon`: `auth`, `bank`, `wallet`, `market`, `trade`,
-  `portfolio`, `watchlist`, `audit`, plus `config` and `common`. `demo` seeds the optional demo account
-  (`docs/setup/demo-account.md`)
+  `portfolio`, `watchlist`, `audit`, `admin`, plus `config` and `common`. `demo` seeds the optional
+  demo account (`docs/setup/demo-account.md`). `admin` is the FR-12 page (`docs/setup/admin.md`,
+  `ADMIN_EMAILS`)
 - Inside a feature: `XController`, `XService`, `XRepository`, `dto/` (records), entities
 - `SecurityConfig` is deny-by-default and stateless. Add new public endpoints there explicitly
 - CSRF: `CookieCsrfTokenRepository.withHttpOnlyFalse()`; XSRF cookie is the only JS-readable cookie

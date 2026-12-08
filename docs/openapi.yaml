@@ -11,8 +11,8 @@
 # - Money and quantities are DECIMAL STRINGS ("65000.00", "0.01500000"), never JSON
 #   numbers, so no precision is lost (BigDecimal in Java, NUMERIC in Postgres).
 #   Spring: serialise BigDecimal as a string (e.g. @JsonFormat(shape = STRING)).
-# - Out of scope for v1 (added in v2): AI advisor (FR-10, FR-11),
-#   admin audit view and demo reset (FR-12).
+# - Out of scope for v1 (added in v2): AI advisor (FR-10, FR-11).
+#   The watchlist (FR-09) and the admin audit view and demo reset (FR-12) are built.
 openapi: 3.0.3
 info:
   title: Horizon API
@@ -81,6 +81,8 @@ tags:
     description: Portfolio dashboard (FR-04)
   - name: watchlist
     description: Coins the user follows, shown on the dashboard (FR-09)
+  - name: admin
+    description: Audit log view and demo reset, ADMIN role only (FR-12, NFR-09)
 
 # Default: every operation needs a session cookie. Public operations override this.
 security:
@@ -944,6 +946,80 @@ paths:
         "403": { $ref: "#/components/responses/CsrfInvalid" }
         "404": { $ref: "#/components/responses/NotFound" }
 
+  # ----------------------------------------------------------------- admin
+  /api/v1/admin/audit:
+    get:
+      tags: [admin]
+      operationId: getAuditLog
+      summary: Audit log, newest first (FR-12, TC021)
+      description: |
+        Trade, security and admin events from `audit_log`. ADMIN role only; anyone else
+        gets 403 `FORBIDDEN`, which is itself audited (TC028).
+      parameters:
+        - name: type
+          in: query
+          required: false
+          description: Only rows of this event type
+          schema: { $ref: "#/components/schemas/AuditEventType" }
+        - name: page
+          in: query
+          required: false
+          schema: { type: integer, minimum: 0, default: 0 }
+        - name: size
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+      responses:
+        "200":
+          description: One page of audit rows
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuditPage" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /api/v1/admin/demo:
+    get:
+      tags: [admin]
+      operationId: getDemoStatus
+      summary: Whether the demo account can be reset (FR-12)
+      responses:
+        "200":
+          description: Demo account status
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DemoStatus" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /api/v1/admin/demo/reset:
+    post:
+      tags: [admin]
+      operationId: resetDemo
+      summary: Rebuild the demo account with fresh history (FR-12, NFR-03)
+      description: |
+        Deletes the demo account and builds it again with 30 days of history ending
+        today. Its refresh sessions are deleted with it, so anyone signed in as the demo
+        user is signed out. Nothing else is touched. Audited as `ADMIN_DEMO_RESET`.
+        Takes a few seconds (it reads CoinGecko price history).
+      security:
+        - cookieAuth: []
+          csrfToken: []
+      responses:
+        "200":
+          description: The rebuilt demo account
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DemoResetResult" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409":
+          description: DEMO_EMAIL and DEMO_PASSWORD are not set (code `DEMO_NOT_CONFIGURED`)
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/ProblemDetail" }
+
 components:
   securitySchemes:
     cookieAuth:
@@ -988,6 +1064,11 @@ components:
               password: Password is required.
     Unauthorized:
       description: Not signed in or session expired (code `UNAUTHENTICATED`). Try refresh once, then go to /login.
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/ProblemDetail" }
+    Forbidden:
+      description: Signed in but not an admin (code `FORBIDDEN`). Logged as a FORBIDDEN security event (TC028).
       content:
         application/problem+json:
           schema: { $ref: "#/components/schemas/ProblemDetail" }
@@ -1135,6 +1216,7 @@ components:
             - INSUFFICIENT_HOLDINGS
             - PRICE_STALE
             - IDEMPOTENCY_KEY_REUSED
+            - DEMO_NOT_CONFIGURED
             - INTERNAL_ERROR
         fieldErrors:
           type: object
@@ -1629,6 +1711,81 @@ components:
           type: array
           description: Tickers in the order they were added
           items: { type: string, example: BTC }
+    AuditEventType:
+      type: string
+      description: "`audit_log.event_type`"
+      enum:
+        - LOGIN_FAILED
+        - LOGIN_RATE_LIMITED
+        - CSRF_REJECTED
+        - FORBIDDEN
+        - REFRESH_REUSE
+        - LOGOUT
+        - LOGOUT_ALL
+        - PROFILE_UPDATED
+        - PASSWORD_CHANGED
+        - PASSWORD_CHANGE_FAILED
+        - EMAIL_VERIFICATION_SENT
+        - EMAIL_VERIFIED
+        - EMAIL_VERIFICATION_FAILED
+        - PASSWORD_RESET_REQUESTED
+        - PASSWORD_RESET
+        - PASSWORD_RESET_FAILED
+        - BANK_LINKED
+        - DEPOSIT_COMPLETED
+        - DEPOSIT_FAILED
+        - TRADE_EXECUTED
+        - TRADE_REJECTED
+        - CONVERSION_EXECUTED
+        - CONVERSION_REJECTED
+        - ADMIN_ROLE_GRANTED
+        - ADMIN_ROLE_REVOKED
+        - ADMIN_DEMO_RESET
+    AuditEntry:
+      type: object
+      required: [id, createdAt, eventType, detail]
+      properties:
+        id: { type: integer, format: int64 }
+        createdAt: { type: string, format: date-time }
+        eventType: { $ref: "#/components/schemas/AuditEventType" }
+        userEmail:
+          type: string
+          nullable: true
+          description: The account involved; null when unknown (e.g. a CSRF reject) or deleted
+        ip: { type: string, nullable: true }
+        detail:
+          type: object
+          additionalProperties: true
+          description: Event details as recorded (path, symbol, amount, reason and so on)
+    AuditPage:
+      type: object
+      required: [items, page, size, totalItems]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/AuditEntry" }
+        page: { type: integer }
+        size: { type: integer }
+        totalItems: { type: integer, format: int64 }
+    DemoStatus:
+      type: object
+      required: [configured, exists]
+      properties:
+        configured:
+          type: boolean
+          description: DEMO_EMAIL and DEMO_PASSWORD are set, so a reset can run
+        email: { type: string, nullable: true }
+        exists:
+          type: boolean
+          description: The demo account is in the database now
+    DemoResetResult:
+      type: object
+      required: [email, trades, conversions, cashBalance]
+      properties:
+        email: { type: string }
+        trades: { type: integer }
+        conversions: { type: integer }
+        cashBalance: { $ref: "#/components/schemas/Money" }
     PortfolioHistory:
       type: object
       required: [points]

@@ -49,6 +49,9 @@ springdoc:
     enabled: ${API_DOCS_ENABLED:false}
 
 app:
+  # Accounts with the ADMIN role (FR-12), comma-separated. Applied at startup; see docs/setup/admin.md
+  admin:
+    emails: ${ADMIN_EMAILS:}
   # Optional demo account for presentations (off by default). See docs/setup/demo-account.md
   demo:
     enabled: ${DEMO_SEED_ENABLED:false}

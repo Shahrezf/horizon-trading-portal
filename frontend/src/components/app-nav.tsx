@@ -7,9 +7,11 @@ import {
   ChartCandlestickIcon,
   LayoutDashboardIcon,
   MenuIcon,
+  ShieldIcon,
   WalletIcon,
   type LucideIcon,
 } from "lucide-react";
+import { useCurrentUser } from "@/components/session-provider";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -34,6 +36,18 @@ const NAV: NavItem[] = [
   { href: "/advisor", label: "AI Advisor", icon: BotIcon, comingIn: "v2" },
 ];
 
+/** Shown only to admins (FR-12). The backend checks the role on every admin call. */
+const ADMIN_ITEM: NavItem = {
+  href: "/admin",
+  label: "Admin",
+  icon: ShieldIcon,
+};
+
+function useNavItems(): NavItem[] {
+  const user = useCurrentUser();
+  return user.role === "ADMIN" ? [...NAV, ADMIN_ITEM] : NAV;
+}
+
 function isActive(pathname: string, href: string) {
   return pathname === href || pathname.startsWith(`${href}/`);
 }
@@ -41,10 +55,11 @@ function isActive(pathname: string, href: string) {
 /** Vertical nav for the desktop sidebar. */
 export function SidebarNav() {
   const pathname = usePathname();
+  const items = useNavItems();
 
   return (
     <nav aria-label="Main" className="flex flex-col gap-0.5">
-      {NAV.map(({ href, label, icon: Icon, comingIn }) =>
+      {items.map(({ href, label, icon: Icon, comingIn }) =>
         comingIn ? (
           <span
             key={href}
@@ -75,6 +90,7 @@ export function SidebarNav() {
 
 /** Menu button for small screens, where the sidebar is hidden. */
 export function MobileNav() {
+  const items = useNavItems();
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -83,7 +99,7 @@ export function MobileNav() {
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-48">
-        {NAV.map(({ href, label, icon: Icon, comingIn }) =>
+        {items.map(({ href, label, icon: Icon, comingIn }) =>
           comingIn ? (
             <DropdownMenuItem key={href} disabled>
               <Icon />
