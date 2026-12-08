@@ -141,12 +141,12 @@ export function isServerWaking(): boolean {
 }
 
 /**
- * The backend always answers JSON (or 204). Anything else is a proxy's error page,
+ * The backend always answers JSON (or 204, or an empty 202). Anything else is a proxy's error page,
  * which means the backend is asleep or starting. A JSON 502 is the backend's own
  * BROKER_ERROR and is not a cold start.
  */
 function isColdStartResponse(res: Response): boolean {
-  if (res.status === 204) return false;
+  if (res.status === 204 || res.status === 202) return false;
   const contentType = res.headers.get("content-type") ?? "";
   return !/application\/(problem\+)?json/.test(contentType);
 }
@@ -234,7 +234,8 @@ export async function apiFetch<T>(
     throw new ApiError(401, "Please log in to continue.", "UNAUTHENTICATED");
   }
 
-  if (res.status === 204) return undefined as T;
+  // No body: 204, or 202 Accepted (forgot password answers 202 with nothing to say)
+  if (res.status === 204 || res.status === 202) return undefined as T;
 
   // Errors arrive as RFC 7807 application/problem+json.
   const contentType = res.headers.get("content-type") ?? "";
@@ -265,6 +266,11 @@ export const api = {
   put: <T>(path: string, data?: unknown) =>
     apiFetch<T>(path, {
       method: "PUT",
+      body: data === undefined ? undefined : JSON.stringify(data),
+    }),
+  patch: <T>(path: string, data?: unknown) =>
+    apiFetch<T>(path, {
+      method: "PATCH",
       body: data === undefined ? undefined : JSON.stringify(data),
     }),
   delete: <T>(path: string) => apiFetch<T>(path, { method: "DELETE" }),
