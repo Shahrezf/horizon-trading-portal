@@ -24,4 +24,11 @@ public interface RefreshSessionRepository extends JpaRepository<RefreshSession, 
       "update RefreshSession s set s.revokedAt = :now"
           + " where s.familyId = :familyId and s.revokedAt is null")
   int revokeFamily(@Param("familyId") UUID familyId, @Param("now") Instant now);
+
+  /** Signs the user out everywhere: every family, every device (F4, F5). */
+  @Modifying(flushAutomatically = true, clearAutomatically = true)
+  @Query(
+      "update RefreshSession s set s.revokedAt = :now"
+          + " where s.userId = :userId and s.revokedAt is null")
+  int revokeAllForUser(@Param("userId") UUID userId, @Param("now") Instant now);
 }

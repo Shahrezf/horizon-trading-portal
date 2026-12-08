@@ -22,6 +22,8 @@ type SessionState =
 type SessionContextValue = SessionState & {
   reload: () => void;
   logout: () => Promise<void>;
+  /** Swap in the user a call returned (e.g. after a rename), without reloading. */
+  updateUser: (user: CurrentUser) => void;
 };
 
 const SessionContext = createContext<SessionContextValue | null>(null);
@@ -66,6 +68,10 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     setAttempt((n) => n + 1);
   }, []);
 
+  const updateUser = useCallback((user: CurrentUser) => {
+    setState({ status: "authenticated", user });
+  }, []);
+
   /** Revokes the refresh session server-side and clears both cookies (TC006). */
   const logout = useCallback(async () => {
     try {
@@ -79,7 +85,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   return (
-    <SessionContext.Provider value={{ ...state, reload, logout }}>
+    <SessionContext.Provider value={{ ...state, reload, logout, updateUser }}>
       {children}
     </SessionContext.Provider>
   );

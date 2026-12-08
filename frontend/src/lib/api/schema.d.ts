@@ -73,7 +73,14 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Sign in (TC001, TC002) */
+        /**
+         * Sign in (TC001, TC002)
+         * @description After 5 failed attempts for one email, or 20 from one IP, within 15 minutes,
+         *     login is refused with 429 `RATE_LIMITED` and a Retry-After header, even with the
+         *     right password, until the oldest failure leaves the window (F3). Unknown emails
+         *     count the same, so the limit does not reveal which accounts exist. Refusals are
+         *     audited as `LOGIN_RATE_LIMITED`.
+         */
         post: operations["login"];
         delete?: never;
         options?: never;
@@ -168,6 +175,55 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/password/forgot": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Email a password reset link (F4)
+         * @description Public. Always 202, whether or not the email has an account, so the response
+         *     never reveals which emails exist. If it does, earlier reset links stop working
+         *     and a new single-use link `/reset-password?token=...` is emailed, valid for 1
+         *     hour. Limited to one request a minute and 5 an hour per email (known or not),
+         *     and 5 an hour per IP (429 with Retry-After). Every request is audited as
+         *     `PASSWORD_RESET_REQUESTED`.
+         */
+        post: operations["forgotPassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/password/reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Set a new password with the token from the emailed link (F4)
+         * @description Public: the token is the credential. Sets the new password, marks the token
+         *     used, revokes every refresh session (signs out all devices; access tokens
+         *     already issued expire within 15 minutes), and marks the email verified. It does
+         *     not sign the user in. Audited as `PASSWORD_RESET`; failures as
+         *     `PASSWORD_RESET_FAILED` (NFR-09).
+         */
+        post: operations["resetPassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/me": {
         parameters: {
             query?: never;
@@ -182,6 +238,57 @@ export interface paths {
         get: operations["getCurrentUser"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change the display name (F5)
+         * @description Settings page. Same rules as at sign-up (trimmed, 1 to 50 characters). The email
+         *     cannot be changed. Audited as `PROFILE_UPDATED`.
+         */
+        patch: operations["updateProfile"];
+        trace?: never;
+    };
+    "/api/v1/auth/password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Change the password of the signed-in user (F5)
+         * @description Settings page. Checks the current password with BCrypt. A wrong one is a 400 on
+         *     `currentPassword`, audited as `PASSWORD_CHANGE_FAILED`; after 5 wrong in 15
+         *     minutes the endpoint returns 429. On success every refresh session of the user
+         *     is revoked (other devices are signed out within 15 minutes) and this browser
+         *     gets a fresh session. Audited as `PASSWORD_CHANGED`.
+         */
+        post: operations["changePassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/logout-all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sign out of every device (F5)
+         * @description Revokes every refresh session of the signed-in user and clears this browser's
+         *     cookies. Other devices lose access when their access token expires (within 15
+         *     minutes). Audited as `LOGOUT_ALL`.
+         */
+        post: operations["logoutAll"];
         delete?: never;
         options?: never;
         head?: never;
@@ -504,7 +611,7 @@ export interface components {
              * @description Stable machine-readable code. The UI switches on this, not on `detail`.
              * @enum {string}
              */
-            code: "VALIDATION_FAILED" | "UNAUTHENTICATED" | "SESSION_REVOKED" | "INVALID_CREDENTIALS" | "EMAIL_TAKEN" | "EMAIL_ALREADY_VERIFIED" | "VERIFICATION_TOKEN_INVALID" | "VERIFICATION_TOKEN_EXPIRED" | "CSRF_INVALID" | "FORBIDDEN" | "NOT_FOUND" | "UNKNOWN_ASSET" | "ACCOUNT_NOT_FOUND" | "RATE_LIMITED" | "BANK_PROVIDER_ERROR" | "BROKER_ERROR" | "INSUFFICIENT_FUNDS" | "INSUFFICIENT_HOLDINGS" | "PRICE_STALE" | "IDEMPOTENCY_KEY_REUSED" | "INTERNAL_ERROR";
+            code: "VALIDATION_FAILED" | "UNAUTHENTICATED" | "SESSION_REVOKED" | "INVALID_CREDENTIALS" | "EMAIL_TAKEN" | "EMAIL_ALREADY_VERIFIED" | "VERIFICATION_TOKEN_INVALID" | "VERIFICATION_TOKEN_EXPIRED" | "RESET_TOKEN_INVALID" | "RESET_TOKEN_EXPIRED" | "CSRF_INVALID" | "FORBIDDEN" | "NOT_FOUND" | "UNKNOWN_ASSET" | "ACCOUNT_NOT_FOUND" | "RATE_LIMITED" | "BANK_PROVIDER_ERROR" | "BROKER_ERROR" | "INSUFFICIENT_FUNDS" | "INSUFFICIENT_HOLDINGS" | "PRICE_STALE" | "IDEMPOTENCY_KEY_REUSED" | "INTERNAL_ERROR";
             /** @description Field name to message, only for VALIDATION_FAILED */
             fieldErrors?: {
                 [key: string]: string;
@@ -535,6 +642,25 @@ export interface components {
         VerifyEmailRequest: {
             /** @description The `token` query parameter of the emailed /verify-email link */
             token: string;
+        };
+        ForgotPasswordRequest: {
+            /** Format: email */
+            email: string;
+        };
+        ResetPasswordRequest: {
+            /** @description The `token` query parameter of the emailed /reset-password link */
+            token: string;
+            /** Format: password */
+            newPassword: string;
+        };
+        UpdateProfileRequest: {
+            displayName: string;
+        };
+        ChangePasswordRequest: {
+            /** Format: password */
+            currentPassword: string;
+            /** Format: password */
+            newPassword: string;
         };
         LoginRequest: {
             /** Format: email */
@@ -1118,6 +1244,66 @@ export interface operations {
             429: components["responses"]["RateLimited"];
         };
     };
+    forgotPassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ForgotPasswordRequest"];
+            };
+        };
+        responses: {
+            /** @description Accepted. If an account exists, a link is on its way. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["ValidationError"];
+            403: components["responses"]["CsrfInvalid"];
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    resetPassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResetPasswordRequest"];
+            };
+        };
+        responses: {
+            /** @description Password changed. Send the user to /login. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /**
+             * @description `RESET_TOKEN_INVALID` (unknown, already used or replaced by a newer email),
+             *     `RESET_TOKEN_EXPIRED`, or `VALIDATION_FAILED` (`fieldErrors.newPassword`).
+             */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            403: components["responses"]["CsrfInvalid"];
+        };
+    };
     getCurrentUser: {
         parameters: {
             query?: never;
@@ -1137,6 +1323,81 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+        };
+    };
+    updateProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateProfileRequest"];
+            };
+        };
+        responses: {
+            /** @description The updated user */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CurrentUser"];
+                };
+            };
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["CsrfInvalid"];
+        };
+    };
+    changePassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangePasswordRequest"];
+            };
+        };
+        responses: {
+            /** @description Password changed */
+            204: {
+                headers: {
+                    /** @description New `hz_access` and `hz_refresh` for this browser */
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["CsrfInvalid"];
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    logoutAll: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Signed out everywhere, cookies cleared */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["CsrfInvalid"];
         };
     };
     listLinkedAccounts: {
