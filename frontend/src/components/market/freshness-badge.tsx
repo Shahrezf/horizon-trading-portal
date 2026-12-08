@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 
 /**
  * Where prices came from (NFR-05). Live shows a pulsing dot; cached, stale and
- * offline sample data are called out so nobody mistakes them for live prices (TC012).
+ * offline sample data are called out so nobody mistakes them for live prices (TC012, TC026).
  */
 export function FreshnessBadge({
   freshness,

@@ -593,7 +593,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Portfolio dashboard data (FR-04, TC010, TC023)
+         * Portfolio dashboard data (FR-04, TC010)
          * @description Cash from Horizon's wallet ledger, holdings valued at the shared cached market
          *     prices (largest position first), and total value. Cash and holdings are read in
          *     one snapshot. `watchlist` holds quotes for the coins the user follows (FR-09).

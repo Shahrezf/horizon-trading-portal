@@ -7,8 +7,9 @@ original team split and are not followed while the project runs solo.
 their email, link a sandbox bank, fund a practice wallet that is credited instantly, buy and sell
 crypto at live prices with an order review and a receipt, and follow their holdings, profit and
 loss, allocation and value history on the dashboard and the Portfolio page. T18 checked that
-loop end to end on the live site. Next is feedback round 1 (F1 to F8, below), then testing,
-hardening and documentation (T17, T19 to T22).
+loop end to end on the live site. Feedback round 1 (F1 to F8), the watchlist (FR-09, #124), the
+admin page (FR-12, #125) and the demo account (#123) are merged. T19 ran all 43 test cases on
+Dec 7 with no failures; next are T20, T21, T17 and T22.
 
 ## Where every task stands
 
@@ -32,7 +33,7 @@ hardening and documentation (T17, T19 to T22).
 | T16 | Audit logging | Done: auth, CSRF, forbidden (#95), email verification, bank link, deposit and trade events (#89) |
 | T17 | Spring Boot to FastAPI contract stub | Not started |
 | T18 | End-to-end integration on the deployed stack | Done (Dec 7). See "T18 results" below |
-| T19 | Run v1 test cases, update traceability | Not started |
+| T19 | Run v1 test cases, update traceability | In review (Dec 7). `docs/testing/test-report.md`: TC001 to TC043 run; 38 Pass, 4 Not in v1 (AI advisor), TC030 in T21; one minor defect (#126) |
 | T20 | Security and concurrency test pass | Partial: auth tests TC001 to TC006 |
 | T21 | Usability check | Not started |
 | T22 | Documentation | Ongoing |
@@ -86,14 +87,10 @@ hardening and documentation (T17, T19 to T22).
 
 ## Next steps
 
-0. **Feedback round 1 (F1 to F8), approved Dec 7:** F1 to F7 are done (#116, #117, #118,
-   #119). F8 (Convert tab, 0.5% shown fee) was agreed and built on Dec 7. Build in order from
-   `docs/plans/feedback-round-1.md` (issues #105 to #112): coin position card, buy/sell slider
-   and quick amounts with Vitest, login rate limiting, forgot password, settings page, 30 coins,
-   live chart and zoom, then coin-to-coin conversion. #113 (transaction history) and #114
-   (realized P&L) come after.
-1. **T19 test cases and traceability:** run TC001 to TC031 and fill the traceability matrix.
-   Backend tests already cover TC001 to TC010, TC013 to TC016, TC024 to TC026, TC029 and TC031.
+0. **Feedback round 1 (F1 to F8):** done and merged, F8 coin conversion included.
+   #113 (transaction history) and #114 (realized P&L) are left for later.
+1. **T19 test cases and traceability:** in review. All 43 cases have a result in
+   `docs/testing/test-report.md`. Fix #126 (wrong message for a negative deposit, TC009).
 2. **T20 security and concurrency pass:** CSRF, session and IDOR checks on every endpoint;
    concurrent-order tests already exist for the trade engine.
 3. **T21 usability check:** a first-time user goes from sign-up to a first trade without help.
@@ -106,7 +103,8 @@ hardening and documentation (T17, T19 to T22).
   chart can still show mock candles during a CoinGecko outage.
 - The landing page keeps its "Sample data" portfolio preview on purpose. It is marketing, not a
   user's data. Every signed-in page now shows real data.
-- The frontend has no automated tests yet; the trade and portfolio screens were checked by hand.
+- The frontend has Vitest unit tests for amounts, chart zoom, conversion and trade history (38
+  tests); the screens themselves are checked by hand (T19).
 - A new account's performance chart starts the day after it is funded (one point per day, in
   the user's time zone).
 - Locally, set `MAIL_PROVIDER=smtp` in `.env` so test sign-ups go to Mailpit

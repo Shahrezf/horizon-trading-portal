@@ -150,6 +150,7 @@ class TradeIntegrationTest {
 
   @Test
   void sellCreditsCashAndClosesThePosition() throws Exception {
+    // TC016
     trade(UUID.randomUUID(), buy("BTC", "0.2")).andExpect(status().isCreated());
     price("BTC", "60000.00", false);
 
@@ -230,7 +231,6 @@ class TradeIntegrationTest {
 
   @Test
   void badOrdersAreValidationErrors() throws Exception {
-    // TC016
     trade(
             UUID.randomUUID(),
             """

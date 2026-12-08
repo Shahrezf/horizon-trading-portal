@@ -36,8 +36,8 @@ import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * The portfolio dashboard (FR-04, TC010, TC023): cash from Horizon's ledger plus holdings valued at
- * the shared, cached market prices, so it is one database read and no CoinGecko call per user.
+ * The portfolio dashboard (FR-04, TC010): cash from Horizon's ledger plus holdings valued at the
+ * shared, cached market prices, so it is one database read and no CoinGecko call per user.
  */
 @Service
 public class PortfolioService {

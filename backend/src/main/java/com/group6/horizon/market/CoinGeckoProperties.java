@@ -15,7 +15,7 @@ import org.springframework.validation.annotation.Validated;
  * @param marketsTtl how long one batched prices call is reused before CoinGecko is asked again
  * @param ohlcTtl how long candles for one coin and range are reused
  * @param seriesTtl how long the 5-minute price series for one coin is reused (F7)
- * @param staleAfter prices older than this are flagged stale and trading is refused (TC012)
+ * @param staleAfter prices older than this are flagged stale and trading is refused (TC026)
  * @param retryAfterFailure after a failed call, wait this long before trying CoinGecko again
  */
 @Validated

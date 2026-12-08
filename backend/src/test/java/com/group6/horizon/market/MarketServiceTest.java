@@ -94,7 +94,7 @@ class MarketServiceTest {
 
   @Test
   void cachedPricesBecomeStaleAfterStaleAfter() {
-    // TC012: an old price is flagged so the UI shows the badge and trading is refused
+    // TC026: an old price is flagged so the UI shows the badge and trading is refused
     when(client.markets(anyList()))
         .thenReturn(List.of(btc("65012.34")))
         .thenThrow(new CoinGeckoException("429", null));
