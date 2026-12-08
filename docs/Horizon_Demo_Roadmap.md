@@ -86,8 +86,8 @@ hardening and documentation (T17, T19 to T22).
 
 ## Next steps
 
-0. **Feedback round 1 (F1 to F8), approved Dec 7:** F1 is done (#116). The rest ship as bundles:
-   F2, then F3 to F5, then F6 and F7; F8 after a design review. Build in order from
+0. **Feedback round 1 (F1 to F8), approved Dec 7:** F1 to F7 are done (#116, #117, #118,
+   #119). F8's design was agreed on Dec 7 (Convert tab, 0.5% shown fee); it is next. Build in order from
    `docs/plans/feedback-round-1.md` (issues #105 to #112): coin position card, buy/sell slider
    and quick amounts with Vitest, login rate limiting, forgot password, settings page, 30 coins,
    live chart and zoom, then coin-to-coin conversion. #113 (transaction history) and #114
