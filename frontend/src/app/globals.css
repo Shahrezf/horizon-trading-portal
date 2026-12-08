@@ -2,10 +2,12 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 /*
- * Horizon theme. Dark mode follows the OS setting (Tailwind's default media variant),
- * so there is no theme toggle and no next-themes; the dark tokens live in the
- * prefers-color-scheme block below.
+ * Horizon theme. Light, Dark or System (G8): next-themes sets the `dark` class on <html>,
+ * from the user's choice or the OS setting, and the dark tokens live in the `.dark` block
+ * below. Tailwind's `dark:` variant follows the same class.
  *
  * Palette: cool slate neutrals with one confident blue for actions and the primary
  * series. Gain and loss are their own tokens, separate from the accent, and every
@@ -13,7 +15,7 @@
  */
 
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
   --background: oklch(0.984 0.004 255);
   --foreground: oklch(0.21 0.02 262);
   --card: oklch(1 0 0);
@@ -100,44 +102,43 @@
   --radius-4xl: calc(var(--radius) * 2.6);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: oklch(0.155 0.014 265);
-    --foreground: oklch(0.965 0.005 255);
-    --card: oklch(0.196 0.017 265);
-    --card-foreground: oklch(0.965 0.005 255);
-    --popover: oklch(0.21 0.018 265);
-    --popover-foreground: oklch(0.965 0.005 255);
-    --primary: oklch(0.68 0.16 262);
-    --primary-foreground: oklch(0.16 0.02 265);
-    --secondary: oklch(0.255 0.02 265);
-    --secondary-foreground: oklch(0.95 0.005 255);
-    --muted: oklch(0.245 0.018 265);
-    --muted-foreground: oklch(0.7 0.02 260);
-    --accent: oklch(0.275 0.04 262);
-    --accent-foreground: oklch(0.88 0.06 262);
-    --destructive: oklch(0.69 0.19 22);
-    --border: oklch(1 0 0 / 9%);
-    --input: oklch(1 0 0 / 14%);
-    --ring: oklch(0.62 0.15 262);
-    --chart-1: oklch(0.7 0.16 262);
-    --chart-2: oklch(0.75 0.12 185);
-    --chart-3: oklch(0.7 0.17 300);
-    --chart-4: oklch(0.8 0.14 75);
-    --chart-5: oklch(0.7 0.18 15);
-    --gain: oklch(0.75 0.15 155);
-    --gain-soft: oklch(0.3 0.06 155);
-    --loss: oklch(0.71 0.17 25);
-    --loss-soft: oklch(0.3 0.07 25);
-    --sidebar: oklch(0.172 0.016 265);
-    --sidebar-foreground: oklch(0.88 0.01 255);
-    --sidebar-primary: oklch(0.68 0.16 262);
-    --sidebar-primary-foreground: oklch(0.16 0.02 265);
-    --sidebar-accent: oklch(0.255 0.035 262);
-    --sidebar-accent-foreground: oklch(0.92 0.04 262);
-    --sidebar-border: oklch(1 0 0 / 8%);
-    --sidebar-ring: oklch(0.62 0.15 262);
-  }
+.dark {
+  color-scheme: dark;
+  --background: oklch(0.155 0.014 265);
+  --foreground: oklch(0.965 0.005 255);
+  --card: oklch(0.196 0.017 265);
+  --card-foreground: oklch(0.965 0.005 255);
+  --popover: oklch(0.21 0.018 265);
+  --popover-foreground: oklch(0.965 0.005 255);
+  --primary: oklch(0.68 0.16 262);
+  --primary-foreground: oklch(0.16 0.02 265);
+  --secondary: oklch(0.255 0.02 265);
+  --secondary-foreground: oklch(0.95 0.005 255);
+  --muted: oklch(0.245 0.018 265);
+  --muted-foreground: oklch(0.7 0.02 260);
+  --accent: oklch(0.275 0.04 262);
+  --accent-foreground: oklch(0.88 0.06 262);
+  --destructive: oklch(0.69 0.19 22);
+  --border: oklch(1 0 0 / 9%);
+  --input: oklch(1 0 0 / 14%);
+  --ring: oklch(0.62 0.15 262);
+  --chart-1: oklch(0.7 0.16 262);
+  --chart-2: oklch(0.75 0.12 185);
+  --chart-3: oklch(0.7 0.17 300);
+  --chart-4: oklch(0.8 0.14 75);
+  --chart-5: oklch(0.7 0.18 15);
+  --gain: oklch(0.75 0.15 155);
+  --gain-soft: oklch(0.3 0.06 155);
+  --loss: oklch(0.71 0.17 25);
+  --loss-soft: oklch(0.3 0.07 25);
+  --sidebar: oklch(0.172 0.016 265);
+  --sidebar-foreground: oklch(0.88 0.01 255);
+  --sidebar-primary: oklch(0.68 0.16 262);
+  --sidebar-primary-foreground: oklch(0.16 0.02 265);
+  --sidebar-accent: oklch(0.255 0.035 262);
+  --sidebar-accent-foreground: oklch(0.92 0.04 262);
+  --sidebar-border: oklch(1 0 0 / 8%);
+  --sidebar-ring: oklch(0.62 0.15 262);
 }
 
 @layer base {

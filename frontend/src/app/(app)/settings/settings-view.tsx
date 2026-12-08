@@ -5,6 +5,7 @@ import { LandmarkIcon, LogOutIcon } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/page-header";
 import { useCurrentUser, useSession } from "@/components/session-provider";
+import { ThemeSwitcher } from "@/components/theme";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -60,15 +61,34 @@ export function SettingsView() {
     <div className="flex flex-col gap-6">
       <PageHeader
         title="Settings"
-        description="Your profile, password and signed-in devices."
+        description="Your profile, appearance, password and signed-in devices."
       />
       <div className="grid max-w-3xl gap-4">
         <ProfileCard />
+        <AppearanceCard />
         <PasswordCard />
         <BankCard />
         <SessionsCard />
       </div>
     </div>
+  );
+}
+
+/** Light, Dark or System (G8). Saved in this browser only. */
+function AppearanceCard() {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Appearance</CardTitle>
+        <CardDescription>
+          Choose a theme. System follows your device&apos;s setting. Saved in
+          this browser.
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <ThemeSwitcher />
+      </CardContent>
+    </Card>
   );
 }
 

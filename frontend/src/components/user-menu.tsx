@@ -9,10 +9,13 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useCurrentUser, useSession } from "./session-provider";
+import { THEMES, useThemeChoice } from "./theme";
 
 function initials(name: string) {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -29,6 +32,7 @@ function initials(name: string) {
 export function UserMenu({ showName = false }: { showName?: boolean }) {
   const user = useCurrentUser();
   const { logout } = useSession();
+  const { theme, setTheme } = useThemeChoice();
 
   return (
     <DropdownMenu>
@@ -93,6 +97,21 @@ export function UserMenu({ showName = false }: { showName?: boolean }) {
             Settings
           </Link>
         </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuLabel className="text-xs">Theme</DropdownMenuLabel>
+        <DropdownMenuRadioGroup value={theme} onValueChange={setTheme}>
+          {THEMES.map(({ value, label, icon: Icon }) => (
+            <DropdownMenuRadioItem
+              key={value}
+              value={value}
+              // Keep the menu open so the change can be seen
+              onSelect={(e) => e.preventDefault()}
+            >
+              <Icon />
+              {label}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
         <DropdownMenuSeparator />
         <DropdownMenuItem variant="destructive" onSelect={() => void logout()}>
           <LogOutIcon />
