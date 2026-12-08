@@ -59,9 +59,6 @@ export default function AuthLayout({
             ))}
           </ul>
         </div>
-        <p className="relative mt-auto text-xs text-white/70">
-          INFO 4290 · Team 6
-        </p>
       </aside>
 
       <main className="bg-horizon flex flex-col justify-center gap-6 px-4 py-12 sm:px-12">
