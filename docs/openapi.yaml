@@ -733,6 +733,114 @@ paths:
             application/problem+json:
               schema: { $ref: "#/components/schemas/ProblemDetail" }
 
+  /api/v1/trades/convert/preview:
+    post:
+      tags: [trades]
+      operationId: previewConversion
+      summary: Conversion review data, without converting (F8, FR-07)
+      description: |
+        What converting would do at the current server prices, for the review. Nothing
+        is saved. The conversion itself is re-priced when confirmed, so the result may
+        differ slightly if prices move. Refused like the conversion would be.
+      security:
+        - cookieAuth: []
+          csrfToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ConversionRequest" }
+      responses:
+        "200":
+          description: Conversion preview
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ConversionPreview" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/CsrfInvalid" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: "`PRICE_STALE`: market data is stale."
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/ProblemDetail" }
+        "422": { $ref: "#/components/responses/TradeRejected" }
+
+  /api/v1/trades/convert:
+    post:
+      tags: [trades]
+      operationId: convertCoins
+      summary: Convert one coin to another (F8, FR-06, FR-08)
+      description: |
+        Sells the From coin and buys the To coin in one database transaction at one
+        price snapshot, with a 0.5% fee. Locks the user's row, then both holding rows
+        in alphabetical order of symbol. Writes a conversion, two trades (SELL and BUY,
+        both pointing at it) and two ledger entries that cancel out, so cash does not
+        change. Rounding: proceeds down to the cent, fee up to the cent (at least
+        $0.01), To quantity down to 8 places. The To coin's average cost is the full
+        proceeds, fee included. Audited as `CONVERSION_EXECUTED`; refusals for holdings
+        or stale prices as `CONVERSION_REJECTED`.
+
+        The conversion holds the `Idempotency-Key`. Same key and body returns the
+        original receipt with 200; same key with another body is 409.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      security:
+        - cookieAuth: []
+          csrfToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ConversionRequest" }
+      responses:
+        "201":
+          description: Converted. Receipt returned.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ConversionReceipt" }
+        "200":
+          description: Same Idempotency-Key replayed. Original receipt returned; nothing converted again.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ConversionReceipt" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/CsrfInvalid" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: |
+            `PRICE_STALE` (market data is stale) or `IDEMPOTENCY_KEY_REUSED`
+            (same key sent with a different body).
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/ProblemDetail" }
+        "422": { $ref: "#/components/responses/TradeRejected" }
+
+  /api/v1/trades/conversions/{conversionId}:
+    get:
+      tags: [trades]
+      operationId: getConversion
+      summary: One conversion receipt (for reloading the receipt page)
+      parameters:
+        - name: conversionId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Conversion receipt
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ConversionReceipt" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404":
+          description: No such conversion for this user (other users' too).
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/ProblemDetail" }
+
   # ------------------------------------------------------------- portfolio
   /api/v1/portfolio:
     get:
@@ -1275,7 +1383,7 @@ components:
         priceAsOf: { type: string, format: date-time }
     TradeReceipt:
       type: object
-      required: [id, symbol, side, quantity, price, total, cashAfter, holdingAfter, executedAt]
+      required: [id, symbol, side, quantity, price, total, cashAfter, holdingAfter, fee, conversionId, executedAt]
       properties:
         id: { type: string, format: uuid }
         symbol: { type: string }
@@ -1288,10 +1396,19 @@ components:
         total: { $ref: "#/components/schemas/Money" }
         cashAfter: { $ref: "#/components/schemas/Money" }
         holdingAfter: { $ref: "#/components/schemas/Quantity" }
+        fee:
+          allOf:
+            - $ref: "#/components/schemas/Money"
+          description: Conversion fee, on the BUY leg of a conversion (F8); 0.00 otherwise. Included in total.
+        conversionId:
+          type: string
+          nullable: true
+          format: uuid
+          description: The conversion this trade is a leg of (F8), or null for a plain buy or sell.
         executedAt: { type: string, format: date-time }
     TradeSummary:
       type: object
-      required: [id, symbol, side, quantity, price, total, executedAt]
+      required: [id, symbol, side, quantity, price, total, fee, conversionId, executedAt]
       properties:
         id: { type: string, format: uuid }
         symbol: { type: string }
@@ -1299,6 +1416,99 @@ components:
         quantity: { $ref: "#/components/schemas/Quantity" }
         price: { $ref: "#/components/schemas/Price" }
         total: { $ref: "#/components/schemas/Money" }
+        fee:
+          allOf:
+            - $ref: "#/components/schemas/Money"
+          description: Conversion fee, on the BUY leg of a conversion (F8); 0.00 otherwise. Included in total.
+        conversionId:
+          type: string
+          nullable: true
+          format: uuid
+          description: The conversion this trade is a leg of (F8), or null for a plain buy or sell.
+        executedAt: { type: string, format: date-time }
+    ConversionRequest:
+      type: object
+      description: |
+        Give EITHER `quantity` (coins of the From coin) OR `amount` (their USD value),
+        not both. No price field: conversions fill at the backend's prices.
+      required: [fromSymbol, toSymbol]
+      properties:
+        fromSymbol: { type: string, example: SOL }
+        toSymbol: { type: string, example: BTC }
+        quantity:
+          allOf:
+            - $ref: "#/components/schemas/Quantity"
+          description: Greater than 0
+        amount:
+          allOf:
+            - $ref: "#/components/schemas/Money"
+          description: Greater than 0.00
+    ConversionPreview:
+      type: object
+      required: [fromSymbol, toSymbol, fromQuantity, toQuantity, fromPrice, toPrice, rate, proceeds, feePercent, fee, fromHoldingAfter, toHoldingAfter, priceAsOf]
+      properties:
+        fromSymbol: { type: string, example: SOL }
+        toSymbol: { type: string, example: BTC }
+        fromQuantity:
+          allOf:
+            - $ref: "#/components/schemas/Quantity"
+          description: Coins of the From coin sold
+        toQuantity:
+          allOf:
+            - $ref: "#/components/schemas/Quantity"
+          description: Coins of the To coin bought, after the fee
+        fromPrice: { $ref: "#/components/schemas/Price" }
+        toPrice: { $ref: "#/components/schemas/Price" }
+        rate:
+          type: string
+          description: One From coin in To coins, before the fee, to 10 significant digits
+          example: "0.002"
+        proceeds:
+          allOf:
+            - $ref: "#/components/schemas/Money"
+          description: What the From coins raised, rounded down to the cent
+        feePercent: { type: string, example: "0.50" }
+        fee:
+          allOf:
+            - $ref: "#/components/schemas/Money"
+          description: 0.5% of proceeds, rounded up to the cent, at least 0.01
+        fromHoldingAfter: { $ref: "#/components/schemas/Quantity" }
+        toHoldingAfter: { $ref: "#/components/schemas/Quantity" }
+        priceAsOf: { type: string, format: date-time }
+    ConversionReceipt:
+      type: object
+      required: [id, fromSymbol, toSymbol, fromQuantity, toQuantity, fromPrice, toPrice, rate, proceeds, feePercent, fee, fromHoldingAfter, toHoldingAfter, sellTradeId, buyTradeId, executedAt]
+      properties:
+        id: { type: string, format: uuid }
+        fromSymbol: { type: string, example: SOL }
+        toSymbol: { type: string, example: BTC }
+        fromQuantity:
+          allOf:
+            - $ref: "#/components/schemas/Quantity"
+          description: Coins of the From coin sold
+        toQuantity:
+          allOf:
+            - $ref: "#/components/schemas/Quantity"
+          description: Coins of the To coin bought, after the fee
+        fromPrice: { $ref: "#/components/schemas/Price" }
+        toPrice: { $ref: "#/components/schemas/Price" }
+        rate:
+          type: string
+          description: One From coin in To coins, before the fee, to 10 significant digits
+          example: "0.002"
+        proceeds:
+          allOf:
+            - $ref: "#/components/schemas/Money"
+          description: What the From coins raised, rounded down to the cent
+        feePercent: { type: string, example: "0.50" }
+        fee:
+          allOf:
+            - $ref: "#/components/schemas/Money"
+          description: 0.5% of proceeds, rounded up to the cent, at least 0.01
+        fromHoldingAfter: { $ref: "#/components/schemas/Quantity" }
+        toHoldingAfter: { $ref: "#/components/schemas/Quantity" }
+        sellTradeId: { type: string, format: uuid }
+        buyTradeId: { type: string, format: uuid }
         executedAt: { type: string, format: date-time }
     TradePage:
       type: object

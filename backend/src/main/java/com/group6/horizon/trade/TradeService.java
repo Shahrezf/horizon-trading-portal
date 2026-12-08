@@ -352,6 +352,8 @@ public class TradeService {
         Decimals.money(t.getTotal()),
         Decimals.money(t.getCashAfter()),
         quantity(t.getHoldingAfter()),
+        Decimals.money(t.getFee()),
+        t.getConversionId(),
         t.getExecutedAt());
   }
 
@@ -363,6 +365,8 @@ public class TradeService {
         quantity(t.getQuantity()),
         Decimals.price(t.getPrice()),
         Decimals.money(t.getTotal()),
+        Decimals.money(t.getFee()),
+        t.getConversionId(),
         t.getExecutedAt());
   }
 }

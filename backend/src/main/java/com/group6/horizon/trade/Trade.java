@@ -16,6 +16,9 @@ import org.hibernate.annotations.CreationTimestamp;
 /**
  * One filled practice trade, keyed by the client's Idempotency-Key (FR-06, FR-08, TC025). Written
  * once and never changed: it is the receipt, so a replay returns exactly what the user first saw.
+ *
+ * <p>A conversion leg (F8) has no key of its own: its {@link Conversion} holds it, and the BUY leg
+ * carries the conversion fee, which is included in its total.
  */
 @Entity
 @Table(name = "trades")
@@ -56,11 +59,17 @@ public class Trade {
   @Column(name = "price_as_of", nullable = false, updatable = false)
   private Instant priceAsOf;
 
-  @Column(name = "idempotency_key", nullable = false, updatable = false)
+  @Column(name = "idempotency_key", updatable = false)
   private UUID idempotencyKey;
 
-  @Column(name = "request_hash", nullable = false, length = 64, updatable = false)
+  @Column(name = "request_hash", length = 64, updatable = false)
   private String requestHash;
+
+  @Column(name = "conversion_id", updatable = false)
+  private UUID conversionId;
+
+  @Column(nullable = false, precision = 18, scale = 2, updatable = false)
+  private BigDecimal fee = BigDecimal.ZERO;
 
   @CreationTimestamp
   @Column(name = "executed_at", nullable = false, updatable = false)
@@ -87,6 +96,28 @@ public class Trade {
     this.priceAsOf = fill.priceAsOf();
     this.cashAfter = cashAfter;
     this.holdingAfter = holdingAfter;
+  }
+
+  /** One leg of a conversion (F8): no key of its own, cash unchanged. */
+  static Trade conversionLeg(
+      UUID userId,
+      UUID conversionId,
+      TradeService.Fill fill,
+      BigDecimal fee,
+      BigDecimal cash,
+      BigDecimal holdingAfter) {
+    Trade t = new Trade(userId, null, null, fill, cash, holdingAfter);
+    t.conversionId = conversionId;
+    t.fee = fee;
+    return t;
+  }
+
+  public UUID getConversionId() {
+    return conversionId;
+  }
+
+  public BigDecimal getFee() {
+    return fee;
   }
 
   public UUID getId() {

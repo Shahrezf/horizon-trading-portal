@@ -7,6 +7,7 @@ export type Portfolio = components["schemas"]["Portfolio"];
 export type PortfolioPoint = components["schemas"]["PortfolioPoint"];
 export type PortfolioHistory = components["schemas"]["PortfolioHistory"];
 export type TradePage = components["schemas"]["TradePage"];
+export type TradeSummary = components["schemas"]["TradeSummary"];
 
 // Prices behind the valuation refresh every 2 minutes at most, cash on each trade
 const PORTFOLIO_REFRESH_MS = 60_000;

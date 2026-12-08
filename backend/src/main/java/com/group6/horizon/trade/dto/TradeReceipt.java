@@ -13,4 +13,6 @@ public record TradeReceipt(
     String total,
     String cashAfter,
     String holdingAfter,
+    String fee,
+    UUID conversionId,
     Instant executedAt) {}

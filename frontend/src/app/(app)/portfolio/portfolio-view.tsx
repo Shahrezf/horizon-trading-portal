@@ -26,6 +26,7 @@ import { useMarketAssets, type AssetQuote } from "@/lib/api/market";
 import {
   usePortfolio,
   useRecentTrades,
+  type TradeSummary,
   totalUnrealizedPnl,
 } from "@/lib/api/portfolio";
 import {
@@ -35,6 +36,7 @@ import {
   formatQuantity,
   formatSignedMoney,
 } from "@/lib/format";
+import { groupTrades, type HistoryRow } from "@/lib/trade-history";
 import { cn } from "@/lib/utils";
 
 export function PortfolioView() {
@@ -130,45 +132,96 @@ function RecentTrades({ assets }: { assets: AssetQuote[] | undefined }) {
           <EmptyState
             icon={<ReceiptTextIcon aria-hidden className="size-5" />}
             title="No trades yet"
-            description="Each buy and sell you make shows up here with its receipt."
+            description="Each buy, sell and conversion you make shows up here with its receipt."
           />
         ) : (
           <ul className="-mx-2 flex flex-col">
-            {items.map((t) => (
-              <li key={t.id}>
-                <Link
-                  href={`/trades/${t.id}`}
-                  className="flex items-center gap-3 rounded-lg px-2 py-2 transition-colors hover:bg-accent/50"
-                >
-                  <CoinIcon
-                    symbol={t.symbol}
-                    imageUrl={image(t.symbol)}
-                    size={28}
-                  />
-                  <span className="min-w-0 flex-1">
-                    <span className="flex items-center gap-2 text-sm font-medium">
-                      {t.side === "BUY" ? "Bought" : "Sold"}{" "}
-                      {formatQuantity(t.quantity)} {t.symbol}
-                      <Badge
-                        variant={t.side === "BUY" ? "secondary" : "outline"}
-                      >
-                        {t.side === "BUY" ? "Buy" : "Sell"}
-                      </Badge>
-                    </span>
-                    <span className="block truncate text-xs text-muted-foreground">
-                      {formatDateTime(t.executedAt)} at {formatPrice(t.price)}
-                    </span>
-                  </span>
-                  <span className="figure text-sm font-medium">
-                    {t.side === "BUY" ? "-" : "+"}
-                    {formatMoney(t.total)}
-                  </span>
-                </Link>
-              </li>
-            ))}
+            {groupTrades(items).map((row) =>
+              row.kind === "trade" ? (
+                <TradeRow key={row.trade.id} t={row.trade} image={image} />
+              ) : (
+                <ConversionRow key={row.conversionId} row={row} image={image} />
+              ),
+            )}
           </ul>
         )}
       </CardContent>
     </Card>
+  );
+}
+
+type ImageFor = (symbol: string) => string | null | undefined;
+
+function TradeRow({ t, image }: { t: TradeSummary; image: ImageFor }) {
+  return (
+    <li>
+      <Link
+        href={`/trades/${t.id}`}
+        className="flex items-center gap-3 rounded-lg px-2 py-2 transition-colors hover:bg-accent/50"
+      >
+        <CoinIcon symbol={t.symbol} imageUrl={image(t.symbol)} size={28} />
+        <span className="min-w-0 flex-1">
+          <span className="flex items-center gap-2 text-sm font-medium">
+            {t.side === "BUY" ? "Bought" : "Sold"} {formatQuantity(t.quantity)}{" "}
+            {t.symbol}
+            <Badge variant={t.side === "BUY" ? "secondary" : "outline"}>
+              {t.side === "BUY" ? "Buy" : "Sell"}
+            </Badge>
+          </span>
+          <span className="block truncate text-xs text-muted-foreground">
+            {formatDateTime(t.executedAt)} at {formatPrice(t.price)}
+          </span>
+        </span>
+        <span className="figure text-sm font-medium">
+          {t.side === "BUY" ? "-" : "+"}
+          {formatMoney(t.total)}
+        </span>
+      </Link>
+    </li>
+  );
+}
+
+/** Both legs of a conversion as one row, linking to the conversion receipt (F8). */
+function ConversionRow({
+  row,
+  image,
+}: {
+  row: Extract<HistoryRow, { kind: "conversion" }>;
+  image: ImageFor;
+}) {
+  const { sell, buy } = row;
+  const first = buy ?? sell;
+  if (!first) return null;
+  return (
+    <li>
+      <Link
+        href={`/trades/conversions/${row.conversionId}`}
+        className="flex items-center gap-3 rounded-lg px-2 py-2 transition-colors hover:bg-accent/50"
+      >
+        <CoinIcon
+          symbol={buy?.symbol ?? first.symbol}
+          imageUrl={image(buy?.symbol ?? first.symbol)}
+          size={28}
+        />
+        <span className="min-w-0 flex-1">
+          <span className="flex flex-wrap items-center gap-x-2 text-sm font-medium">
+            Converted{" "}
+            {sell ? `${formatQuantity(sell.quantity)} ${sell.symbol}` : "coins"}{" "}
+            to{" "}
+            {buy
+              ? `${formatQuantity(buy.quantity)} ${buy.symbol}`
+              : "another coin"}
+            <Badge variant="outline">Convert</Badge>
+          </span>
+          <span className="block truncate text-xs text-muted-foreground">
+            {formatDateTime(first.executedAt)}
+            {buy && ` · fee ${formatMoney(buy.fee)}`}
+          </span>
+        </span>
+        <span className="figure text-sm font-medium text-muted-foreground">
+          {formatMoney("0.00")}
+        </span>
+      </Link>
+    </li>
   );
 }

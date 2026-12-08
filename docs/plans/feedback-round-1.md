@@ -6,7 +6,8 @@ below).
 
 **Status:** Shahrez approved the build order on Dec 7. F1 is merged (#116). On Dec 7 he chose to
 bundle the remaining steps: F2 alone, then F3 + F4 + F5 in one branch, then F6 + F7 in one branch.
-F2 to F7 are merged (#117, #118, #119). The F8 design was reviewed and agreed on Dec 7 (item 5).
+F2 to F7 are merged (#117, #118, #119). The F8 design was reviewed and agreed on Dec 7 (item 5) and built on
+`feature/F8-coin-conversion`.
 
 ## Build order (approved)
 

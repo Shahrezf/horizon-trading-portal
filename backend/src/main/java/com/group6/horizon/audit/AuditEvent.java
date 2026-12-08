@@ -1,6 +1,9 @@
 package com.group6.horizon.audit;
 
-/** {@code audit_log.event_type} values. Auth slice of T16, banking (T11), trades (T13). */
+/**
+ * {@code audit_log.event_type} values. Auth slice of T16, banking (T11), trades (T13), conversions
+ * (F8).
+ */
 public enum AuditEvent {
   LOGIN_FAILED,
   /** A login refused before the password check: too many recent failures (F3). */
@@ -27,5 +30,8 @@ public enum AuditEvent {
   DEPOSIT_COMPLETED,
   DEPOSIT_FAILED,
   TRADE_EXECUTED,
-  TRADE_REJECTED
+  TRADE_REJECTED,
+  /** Coin-to-coin conversion (F8). */
+  CONVERSION_EXECUTED,
+  CONVERSION_REJECTED
 }

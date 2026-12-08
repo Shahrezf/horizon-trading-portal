@@ -92,7 +92,7 @@ function Receipt({ trade }: { trade: TradeReceipt }) {
           <Row label={buy ? "Total cost" : "You received"} strong>
             {formatMoney(trade.total)}
           </Row>
-          <Row label="Fees">{formatMoney("0.00")}</Row>
+          <Row label="Fees">{formatMoney(trade.fee)}</Row>
           <Row label="Cash after">{formatMoney(trade.cashAfter)}</Row>
           <Row label={`${trade.symbol} after`}>
             {formatQuantity(trade.holdingAfter)} {trade.symbol}
@@ -101,6 +101,18 @@ function Receipt({ trade }: { trade: TradeReceipt }) {
             <span className="font-mono text-xs break-all">{trade.id}</span>
           </Row>
         </dl>
+        {trade.conversionId && (
+          <p className="rounded-lg bg-muted p-3 text-xs text-muted-foreground">
+            This {buy ? "buy" : "sale"} is one half of a coin conversion
+            {buy ? "; its total includes the conversion fee" : ""}.{" "}
+            <Link
+              href={`/trades/conversions/${trade.conversionId}`}
+              className="font-medium text-foreground underline underline-offset-4"
+            >
+              View the conversion
+            </Link>
+          </p>
+        )}
         <DisclaimerBanner />
       </CardContent>
       <CardFooter className="flex flex-wrap gap-2">
