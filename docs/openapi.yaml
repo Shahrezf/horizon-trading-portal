@@ -596,16 +596,27 @@ paths:
       operationId: getPortfolioHistory
       summary: Total portfolio value at the end of each day, for the performance chart (FR-04)
       description: |
-        One point per UTC day for the last 30 days, starting the day the wallet was first
-        funded (empty before that). Rebuilt from the ledger and the trades: cash up to that
-        day plus coins held then, priced at that day's last close. Today's point uses the
-        live price, so it matches `GET /portfolio`.
+        One point per day in the user's time zone (`tz`, UTC when left out) for the last
+        30 days, starting the day the wallet was first funded (empty before that). Rebuilt
+        from the ledger and the trades: cash up to that day's local midnight plus coins
+        held then, priced at the last close before it. Today's point uses the live price,
+        so it matches `GET /portfolio`.
+      parameters:
+        - name: tz
+          in: query
+          required: false
+          description: |
+            The browser's IANA time zone name, from
+            `Intl.DateTimeFormat().resolvedOptions().timeZone`. Fixed offsets such as
+            `+05:00` are refused.
+          schema: { type: string, maxLength: 64, example: America/Los_Angeles }
       responses:
         "200":
           description: The signed-in user's value history, oldest first
           content:
             application/json:
               schema: { $ref: "#/components/schemas/PortfolioHistory" }
+        "400": { $ref: "#/components/responses/ValidationError" }
         "401": { $ref: "#/components/responses/Unauthorized" }
 
 components:

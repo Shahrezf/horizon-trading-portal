@@ -20,7 +20,7 @@ import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.ZoneOffset;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumMap;
@@ -107,21 +107,21 @@ public class PortfolioService {
   }
 
   /**
-   * Total value at the end of each UTC day for the last {@link #HISTORY_DAYS} days, starting the
-   * day the wallet was first funded. Rebuilt from the ledger and the trades, so it needs no stored
-   * snapshots: cash is the ledger up to that day, coins are the trades up to that day, priced at
-   * that day's last close (today: the live price).
+   * Total value at the end of each day in {@code zone} (the user's time zone) for the last {@link
+   * #HISTORY_DAYS} days, starting the day the wallet was first funded. Rebuilt from the ledger and
+   * the trades, so it needs no stored snapshots: cash is the ledger up to that day, coins are the
+   * trades up to that day, priced at that day's last close (today: the live price).
    */
   @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-  public PortfolioHistory history(UUID userId) {
+  public PortfolioHistory history(UUID userId, ZoneId zone) {
     List<LedgerEntry> entries = ledgerEntries.findByUserIdOrderByCreatedAtAscIdAsc(userId);
     if (entries.isEmpty()) {
       return new PortfolioHistory(List.of());
     }
     List<Trade> fills = trades.findByUserIdOrderByExecutedAtAscIdAsc(userId);
     Instant now = clock.instant();
-    LocalDate today = LocalDate.ofInstant(now, ZoneOffset.UTC);
-    LocalDate firstFunded = LocalDate.ofInstant(entries.get(0).getCreatedAt(), ZoneOffset.UTC);
+    LocalDate today = LocalDate.ofInstant(now, zone);
+    LocalDate firstFunded = LocalDate.ofInstant(entries.get(0).getCreatedAt(), zone);
     LocalDate start = today.minusDays(HISTORY_DAYS - 1L);
     if (firstFunded.isAfter(start)) {
       start = firstFunded;
@@ -137,7 +137,7 @@ public class PortfolioService {
 
     for (LocalDate day = start; !day.isAfter(today); day = day.plusDays(1)) {
       boolean isToday = day.equals(today);
-      Instant cutoff = isToday ? now : day.plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant();
+      Instant cutoff = isToday ? now : day.plusDays(1).atStartOfDay(zone).toInstant();
       while (nextEntry < entries.size() && entries.get(nextEntry).getCreatedAt().isBefore(cutoff)) {
         cash = cash.add(entries.get(nextEntry++).getAmount());
       }

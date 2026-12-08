@@ -16,11 +16,27 @@ export function usePortfolio() {
   return useApi<Portfolio>("/portfolio", { refreshMs: PORTFOLIO_REFRESH_MS });
 }
 
-/** Total value at the end of each of the last 30 days, oldest first. */
+/** The browser's IANA time zone, or undefined when it cannot say (UTC days then). */
+function browserTimeZone(): string | undefined {
+  try {
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    // Some misconfigured systems report "Etc/Unknown", which the backend refuses
+    return tz && tz !== "Etc/Unknown" ? tz : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Total value at the end of each of the last 30 days, oldest first. Days are the
+ * user's own (their browser's time zone), so today's point is today's date (#102).
+ */
 export function usePortfolioHistory() {
-  return useApi<PortfolioHistory>("/portfolio/history", {
-    refreshMs: PORTFOLIO_REFRESH_MS,
-  });
+  const tz = browserTimeZone();
+  const path = tz
+    ? `/portfolio/history?tz=${encodeURIComponent(tz)}`
+    : "/portfolio/history";
+  return useApi<PortfolioHistory>(path, { refreshMs: PORTFOLIO_REFRESH_MS });
 }
 
 /** The user's most recent trades, newest first. */
