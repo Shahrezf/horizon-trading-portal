@@ -73,7 +73,14 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Sign in (TC001, TC002) */
+        /**
+         * Sign in (TC001, TC002)
+         * @description After 5 failed attempts for one email, or 20 from one IP, within 15 minutes,
+         *     login is refused with 429 `RATE_LIMITED` and a Retry-After header, even with the
+         *     right password, until the oldest failure leaves the window (F3). Unknown emails
+         *     count the same, so the limit does not reveal which accounts exist. Refusals are
+         *     audited as `LOGIN_RATE_LIMITED`.
+         */
         post: operations["login"];
         delete?: never;
         options?: never;

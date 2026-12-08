@@ -3,6 +3,8 @@ package com.group6.horizon.audit;
 /** {@code audit_log.event_type} values. Auth slice of T16, banking (T11), trades (T13). */
 public enum AuditEvent {
   LOGIN_FAILED,
+  /** A login refused before the password check: too many recent failures (F3). */
+  LOGIN_RATE_LIMITED,
   CSRF_REJECTED,
   /** A signed-in or anonymous request refused with 403 for lack of rights (not CSRF). */
   FORBIDDEN,

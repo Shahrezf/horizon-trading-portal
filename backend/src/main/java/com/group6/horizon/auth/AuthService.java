@@ -36,6 +36,7 @@ public class AuthService {
   private final PasswordEncoder passwordEncoder;
   private final EmailVerificationService verification;
   private final OnboardingService onboarding;
+  private final LoginThrottle loginThrottle;
 
   /** Compared against when the email is unknown, so a miss costs the same BCrypt time as a hit. */
   private final String dummyHash;
@@ -46,13 +47,15 @@ public class AuthService {
       AuditLogService audit,
       PasswordEncoder passwordEncoder,
       EmailVerificationService verification,
-      OnboardingService onboarding) {
+      OnboardingService onboarding,
+      LoginThrottle loginThrottle) {
     this.users = users;
     this.tokens = tokens;
     this.audit = audit;
     this.passwordEncoder = passwordEncoder;
     this.verification = verification;
     this.onboarding = onboarding;
+    this.loginThrottle = loginThrottle;
     this.dummyHash = passwordEncoder.encode(UUID.randomUUID().toString());
   }
 
@@ -78,6 +81,7 @@ public class AuthService {
   @Transactional
   public Session login(LoginRequest request, ClientInfo client) {
     String email = normalize(request.email());
+    loginThrottle.check(email, client);
     Optional<User> user = users.findByEmail(email);
     boolean matches =
         passwordEncoder.matches(
