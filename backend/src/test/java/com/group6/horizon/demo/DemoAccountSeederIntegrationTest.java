@@ -129,6 +129,11 @@ class DemoAccountSeederIntegrationTest {
             jdbc.queryForObject(
                 "SELECT count(*) FROM holdings WHERE user_id = ?", Integer.class, id))
         .isGreaterThanOrEqualTo(10);
+    // The dashboard's watchlist card is not empty (FR-09)
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT count(*) FROM watchlist_items WHERE user_id = ?", Integer.class, id))
+        .isEqualTo(4);
     // The history starts 29 days back
     assertThat(
             jdbc.queryForObject(

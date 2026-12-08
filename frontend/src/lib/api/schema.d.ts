@@ -596,7 +596,7 @@ export interface paths {
          * Portfolio dashboard data (FR-04, TC010, TC023)
          * @description Cash from Horizon's wallet ledger, holdings valued at the shared cached market
          *     prices (largest position first), and total value. Cash and holdings are read in
-         *     one snapshot. The watchlist card stays empty until v2.
+         *     one snapshot. `watchlist` holds quotes for the coins the user follows (FR-09).
          */
         get: operations["getPortfolio"];
         put?: never;
@@ -626,6 +626,47 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/watchlist": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The coins the user follows (FR-09) */
+        get: operations["getWatchlist"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/watchlist/{symbol}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Add a coin to the watchlist (FR-09, TC017)
+         * @description Idempotent. Adding a coin that is already on the list changes nothing.
+         */
+        put: operations["addToWatchlist"];
+        post?: never;
+        /**
+         * Remove a coin from the watchlist (FR-09)
+         * @description Idempotent. Removing a coin that is not on the list changes nothing.
+         */
+        delete: operations["removeFromWatchlist"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1071,9 +1112,16 @@ export interface components {
             /** @description cashBalance + holdingsValue */
             totalValue: components["schemas"]["Money"];
             holdings: components["schemas"]["Holding"][];
-            /** @description Always empty in v1. Filled by FR-09 in v2. */
+            /**
+             * @description Quotes for the coins on the user's watchlist (FR-09), in the order they were
+             *     added. A coin with no current quote is left out.
+             */
             watchlist: components["schemas"]["AssetQuote"][];
             freshness: components["schemas"]["Freshness"];
+        };
+        Watchlist: {
+            /** @description Tickers in the order they were added */
+            symbols: string[];
         };
         PortfolioHistory: {
             points: components["schemas"]["PortfolioPoint"][];
@@ -2130,6 +2178,79 @@ export interface operations {
             };
             400: components["responses"]["ValidationError"];
             401: components["responses"]["Unauthorized"];
+        };
+    };
+    getWatchlist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The signed-in user's watchlist */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Watchlist"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    addToWatchlist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Coin ticker, case-insensitive (e.g. BTC, eth) */
+                symbol: components["parameters"]["Symbol"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The watchlist after the change */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Watchlist"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["CsrfInvalid"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    removeFromWatchlist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Coin ticker, case-insensitive (e.g. BTC, eth) */
+                symbol: components["parameters"]["Symbol"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The watchlist after the change */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Watchlist"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["CsrfInvalid"];
+            404: components["responses"]["NotFound"];
         };
     };
 }
