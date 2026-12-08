@@ -31,7 +31,8 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import type { Limits, Unit } from "@/lib/amounts";
+import { COIN_PLACES, USD_PLACES, type Limits, type Unit } from "@/lib/amounts";
+import { enteredCurrency, toEntered } from "@/lib/currency";
 import { ApiError, type Wallet } from "@/lib/api/client";
 import type { AssetDetail } from "@/lib/api/market";
 import {
@@ -46,7 +47,9 @@ import { useApi, type ApiState } from "@/lib/api/use-api";
 import { ConvertForm } from "./convert-form";
 import {
   AmountSlider,
+  FxRow,
   HeldLine,
+  moneyCode,
   QuickAmounts,
   Row,
   validate,
@@ -68,7 +71,7 @@ function toOrder(
 ): TradeRequest {
   const v = value.trim();
   return unit === "USD"
-    ? { symbol, side, amount: v }
+    ? { symbol, side, amount: v, ...enteredCurrency() }
     : { symbol, side, quantity: v };
 }
 
@@ -105,12 +108,14 @@ export function TradePanel({
   const disabled = !asset || stale || noWallet || busy;
   const holding = portfolio.data?.holdings.find((h) => h.symbol === symbol);
   const held = holding?.quantity;
+  // In the currency amounts are typed in: USD, or CAD while CAD is shown (G9)
   const limits: Limits = {
     side,
-    cash: wallet.data?.buyingPower,
+    cash: toEntered(wallet.data?.buyingPower, USD_PLACES),
     held,
-    price: asset?.price,
+    price: toEntered(asset?.price, COIN_PLACES),
   };
+  const money = moneyCode();
 
   /** Slider, chips and Max set the amount and its unit together. */
   function setAmount(next: { unit: Unit; value: string }) {
@@ -180,8 +185,8 @@ export function TradePanel({
                 <FieldLabel htmlFor="trade-value">
                   {unit === "USD"
                     ? side === "BUY"
-                      ? "Amount to spend (USD)"
-                      : "Amount to sell (USD)"
+                      ? `Amount to spend (${money})`
+                      : `Amount to sell (${money})`
                     : `Quantity (${symbol ?? "coins"})`}
                 </FieldLabel>
                 <ToggleGroup
@@ -197,7 +202,7 @@ export function TradePanel({
                   }}
                   aria-label="Order in dollars or coins"
                 >
-                  <ToggleGroupItem value="USD">USD</ToggleGroupItem>
+                  <ToggleGroupItem value="USD">{money}</ToggleGroupItem>
                   <ToggleGroupItem value="COIN">
                     {symbol ?? "Coin"}
                   </ToggleGroupItem>
@@ -220,7 +225,12 @@ export function TradePanel({
                 }}
               />
               <FieldDescription id="trade-value-hint">
-                <Estimate asset={asset} unit={unit} value={value} />
+                <Estimate
+                  asset={asset}
+                  enteredPrice={limits.price}
+                  unit={unit}
+                  value={value}
+                />
               </FieldDescription>
               <FieldError>{fieldError}</FieldError>
             </Field>
@@ -319,15 +329,18 @@ export function TradePanel({
 /** A rough conversion while typing. Display only: the backend prices the order. */
 function Estimate({
   asset,
+  enteredPrice,
   unit,
   value,
 }: {
   asset: AssetDetail | undefined;
+  /** The price in the currency amounts are typed in */
+  enteredPrice: string | undefined;
   unit: Unit;
   value: string;
 }) {
   const n = Number(value.trim());
-  const price = asset ? Number(asset.price) : 0;
+  const price = Number(unit === "USD" ? enteredPrice : asset?.price) || 0;
   if (!asset || !value.trim() || !Number.isFinite(n) || n <= 0 || price <= 0) {
     return <>Priced at the live market price when you review the order.</>;
   }
@@ -438,6 +451,7 @@ function OrderReview({
             {formatMoney(preview.total)}
           </Row>
           <Row label="Cash after">{formatMoney(preview.cashAfter)}</Row>
+          <FxRow fxRate={preview.fxRate} />
           <Row label={`${preview.symbol} after`}>
             {formatQuantity(preview.holdingAfter)} {preview.symbol}
           </Row>

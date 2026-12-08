@@ -19,6 +19,7 @@ import com.group6.horizon.market.CoinGeckoClient.MarketRow;
 import com.group6.horizon.market.CoinGeckoClient.PriceRow;
 import com.group6.horizon.market.dto.AssetDetail;
 import com.group6.horizon.market.dto.AssetList;
+import com.group6.horizon.market.dto.FxRate;
 import com.group6.horizon.market.dto.OhlcSeries;
 import com.group6.horizon.market.dto.PriceSeries;
 import java.math.BigDecimal;
@@ -351,6 +352,30 @@ class MarketServiceTest {
 
     assertThat(service.closes(TrackedAsset.BTC, 30))
         .containsEntry(Instant.ofEpochMilli(1_000L), new BigDecimal("5.00"));
+  }
+
+  @Test
+  void theUsdToCadRateIsCachedLikePrices() {
+    when(client.usdToCad()).thenReturn(new BigDecimal("1.385"));
+
+    service.fxRate();
+    clock.advance(Duration.ofSeconds(90));
+    FxRate rate = service.fxRate();
+
+    verify(client, times(1)).usdToCad();
+    assertThat(rate.rate()).isEqualTo("1.385000");
+    assertThat(rate.freshness().source()).isEqualTo("live");
+    assertThat(service.tradeUsdToCad()).isEqualByComparingTo("1.385");
+  }
+
+  @Test
+  void amountsInCadAreRefusedWithASampleRate() {
+    when(client.usdToCad()).thenThrow(new CoinGeckoException("down", null));
+
+    assertThat(service.fxRate().freshness().source()).isEqualTo("mock");
+    assertThatThrownBy(() -> service.tradeUsdToCad())
+        .isInstanceOfSatisfying(
+            ApiException.class, e -> assertThat(e.getCode()).isEqualTo(ErrorCode.FX_RATE_STALE));
   }
 
   @Test

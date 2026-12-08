@@ -120,6 +120,30 @@ class CoinGeckoClientTest {
   }
 
   @Test
+  void exchangeRatesGiveCadPerUsd() {
+    // G9: every rate is priced in BTC, so CAD per USD is cad.value / usd.value
+    server
+        .expect(requestTo(BASE + "/exchange_rates"))
+        .andExpect(header("x-cg-demo-api-key", "test-key"))
+        .andRespond(
+            withSuccess(
+                "{\"rates\":{\"btc\":{\"value\":1},\"usd\":{\"value\":100000.0},"
+                    + "\"cad\":{\"value\":138512.34}}}",
+                MediaType.APPLICATION_JSON));
+
+    assertThat(client.usdToCad()).isEqualByComparingTo("1.385123");
+  }
+
+  @Test
+  void exchangeRatesWithoutCadAreAnError() {
+    server
+        .expect(requestTo(BASE + "/exchange_rates"))
+        .andRespond(withSuccess("{\"rates\":{\"usd\":{\"value\":1}}}", MediaType.APPLICATION_JSON));
+
+    assertThatThrownBy(() -> client.usdToCad()).isInstanceOf(CoinGeckoException.class);
+  }
+
+  @Test
   void rateLimitBecomesCoinGeckoException() {
     // TC012: a 429 must not reach the user as a 500
     server

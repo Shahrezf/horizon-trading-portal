@@ -4,7 +4,7 @@ import Link from "next/link";
 import { CircleCheckIcon, SearchXIcon } from "lucide-react";
 import { DisclaimerBanner } from "@/components/disclaimer-banner";
 import { LoadError } from "@/components/market/load-error";
-import { Row } from "@/components/trade/trade-controls";
+import { FxRow, Row } from "@/components/trade/trade-controls";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -116,6 +116,7 @@ function Receipt({ c }: { c: ConversionReceipt }) {
           <Row label={`${b} after`}>
             {formatQuantity(c.toHoldingAfter)} {b}
           </Row>
+          <FxRow fxRate={c.fxRate} />
           <Row label="Receipt ID">
             <span className="font-mono text-xs break-all">{c.id}</span>
           </Row>

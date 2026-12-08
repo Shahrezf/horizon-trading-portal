@@ -20,4 +20,5 @@ public record ConversionReceipt(
     String toHoldingAfter,
     UUID sellTradeId,
     UUID buyTradeId,
-    Instant executedAt) {}
+    Instant executedAt,
+    String fxRate) {}

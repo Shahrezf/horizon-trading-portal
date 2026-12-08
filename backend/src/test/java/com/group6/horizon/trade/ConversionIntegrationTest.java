@@ -186,6 +186,23 @@ class ConversionIntegrationTest {
   }
 
   @Test
+  void anAmountInCadIsConvertedToUsdFirst() throws Exception {
+    // G9: CA$625.00 at 1.25 is $500.00 of SOL, as in the test above
+    when(market.tradeUsdToCad()).thenReturn(new BigDecimal("1.250000"));
+    convert(
+            UUID.randomUUID(),
+            """
+        {"fromSymbol": "SOL", "toSymbol": "ETH", "amount": "625.00", "currency": "CAD"}
+        """)
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.proceeds").value("500.00"))
+        .andExpect(jsonPath("$.fromQuantity").value("5.00000000"))
+        .andExpect(jsonPath("$.fxRate").value("1.250000"));
+    assertThat(jdbc.queryForObject("SELECT fx_rate FROM conversions", BigDecimal.class))
+        .isEqualByComparingTo("1.25");
+  }
+
+  @Test
   void previewShowsTheConversionWithoutSavingIt() throws Exception {
     mvc.perform(
             post("/api/v1/trades/convert/preview")

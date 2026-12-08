@@ -33,6 +33,7 @@ import {
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import {
   api,
   ApiError,
@@ -40,7 +41,9 @@ import {
   type LinkedAccount,
 } from "@/lib/api/client";
 import { useApi } from "@/lib/api/use-api";
-import { formatMoney } from "@/lib/format";
+import type { FxRate } from "@/lib/api/market";
+import type { DisplayCurrency } from "@/lib/currency";
+import { formatMoney, formatQuantity } from "@/lib/format";
 
 type Errors = { fields: Record<string, string>; form?: string };
 const NO_ERRORS: Errors = { fields: {} };
@@ -61,11 +64,12 @@ export function SettingsView() {
     <div className="flex flex-col gap-6">
       <PageHeader
         title="Settings"
-        description="Your profile, appearance, password and signed-in devices."
+        description="Your profile, appearance, currency, password and signed-in devices."
       />
       <div className="grid max-w-3xl gap-4">
         <ProfileCard />
         <AppearanceCard />
+        <CurrencyCard />
         <PasswordCard />
         <BankCard />
         <SessionsCard />
@@ -87,6 +91,78 @@ function AppearanceCard() {
       </CardHeader>
       <CardContent>
         <ThemeSwitcher />
+      </CardContent>
+    </Card>
+  );
+}
+
+const CURRENCIES: { value: DisplayCurrency; label: string }[] = [
+  { value: "USD", label: "US dollar (USD)" },
+  { value: "CAD", label: "Canadian dollar (CAD)" },
+];
+
+/**
+ * USD or CAD (G9). Saved to the account, so it follows the user to every device. With CAD,
+ * every amount is shown in CAD and amounts are typed in CAD; money is still held in USD.
+ */
+function CurrencyCard() {
+  const user = useCurrentUser();
+  const { updateUser } = useSession();
+  const [pending, setPending] = useState(false);
+  const fx = useApi<FxRate>("/market/fx");
+
+  async function choose(currency: DisplayCurrency) {
+    if (currency === user.displayCurrency || pending) return;
+    setPending(true);
+    try {
+      updateUser(
+        await api.patch<CurrentUser>("/auth/me", { displayCurrency: currency }),
+      );
+      toast.success(`Amounts are now shown in ${currency}.`);
+    } catch (e) {
+      toast.error(errorsFrom(e).form ?? "Could not save. Please try again.");
+      setPending(false);
+    }
+  }
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Currency</CardTitle>
+        <CardDescription>
+          Show amounts and type them in US or Canadian dollars. Your practice
+          money is always held in USD; CAD amounts are converted at the live
+          rate. Saved to your account.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-3">
+        <ToggleGroup
+          type="single"
+          value={user.displayCurrency}
+          disabled={pending}
+          onValueChange={(v) => {
+            if (v) void choose(v as DisplayCurrency);
+          }}
+          aria-label="Display currency"
+          className="w-fit rounded-lg bg-muted p-0.5"
+        >
+          {CURRENCIES.map(({ value, label }) => (
+            <ToggleGroupItem
+              key={value}
+              value={value}
+              className="rounded-md px-3 text-sm font-medium text-muted-foreground data-[state=on]:bg-card data-[state=on]:text-foreground data-[state=on]:shadow-sm"
+            >
+              {label}
+            </ToggleGroupItem>
+          ))}
+        </ToggleGroup>
+        <p className="figure text-sm text-muted-foreground" aria-live="polite">
+          {fx.data
+            ? `1 USD = ${formatQuantity(fx.data.rate)} CAD`
+            : fx.loading
+              ? "Loading the exchange rate..."
+              : "The exchange rate is unavailable right now."}
+        </p>
       </CardContent>
     </Card>
   );

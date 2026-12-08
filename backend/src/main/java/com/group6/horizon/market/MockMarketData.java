@@ -19,6 +19,9 @@ import java.util.Random;
  */
 final class MockMarketData {
 
+  /** A sample USD to CAD rate, shown (as mock) only when CoinGecko has never answered. */
+  static final java.math.BigDecimal USD_TO_CAD = new java.math.BigDecimal("1.380000");
+
   private static final MathContext MC = MathContext.DECIMAL64;
   private static final BigDecimal BP = BigDecimal.valueOf(10_000);
 

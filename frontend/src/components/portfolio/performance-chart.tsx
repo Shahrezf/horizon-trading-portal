@@ -21,20 +21,13 @@ import {
 } from "@/components/ui/chart";
 import { toChartNumber } from "@/lib/api/market";
 import type { Domain } from "@/lib/chart-zoom";
-import { formatMoney } from "@/lib/format";
+import { formatAxisMoney, formatMoney } from "@/lib/format";
 import type { PortfolioPoint } from "@/lib/api/portfolio";
 
 const day = new Intl.DateTimeFormat("en-US", {
   month: "short",
   day: "numeric",
   timeZone: "UTC",
-});
-
-const compactUsd = new Intl.NumberFormat("en-US", {
-  style: "currency",
-  currency: "USD",
-  notation: "compact",
-  maximumFractionDigits: 1,
 });
 
 const MARGIN = { top: 8, right: 4, bottom: 0, left: 4 };
@@ -110,7 +103,7 @@ export function PerformanceChart({ points }: { points: PortfolioPoint[] }) {
               tickLine={false}
               axisLine={false}
               width={Y_AXIS_WIDTH}
-              tickFormatter={(v: number) => compactUsd.format(v)}
+              tickFormatter={(v: number) => formatAxisMoney(v, "value")}
             />
             {!drag && (
               <ChartTooltip

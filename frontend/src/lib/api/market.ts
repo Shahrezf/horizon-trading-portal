@@ -67,3 +67,6 @@ export function candlePoints(candles: Candle[]): PricePoint[] {
 export function toChartNumber(value: string): number {
   return Number(value);
 }
+
+/** GET /market/fx: CAD per 1 USD, for showing amounts in CAD (G9). */
+export type FxRate = components["schemas"]["FxRate"];

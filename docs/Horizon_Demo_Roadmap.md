@@ -95,6 +95,7 @@ T22.
    price-freshness indicator, G3 account menu and sidebar, G4 admin IP blur, G5 + G6 chart zoom
    and Portfolio ranges, G7 holdings table, G8 light and dark theme, G9 CAD display (V11), G10
    guided tour (V12). The AI advisor (R2-18) and the R2-17 ideas are for later.
+   G1 to G8 are merged; G9 (CAD, typed amounts included) is in review; G10 is next.
 2. **T19 test cases and traceability:** done (#127; #126 fixed in #128).
 3. **T20 security and concurrency pass:** CSRF, session and IDOR checks on every endpoint;
    concurrent-order tests already exist for the trade engine.

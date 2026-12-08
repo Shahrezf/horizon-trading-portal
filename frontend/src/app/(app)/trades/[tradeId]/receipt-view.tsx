@@ -1,9 +1,9 @@
 "use client";
 
-import type { ReactNode } from "react";
 import Link from "next/link";
 import { CircleCheckIcon, SearchXIcon } from "lucide-react";
 import { DisclaimerBanner } from "@/components/disclaimer-banner";
+import { FxRow, Row } from "@/components/trade/trade-controls";
 import { LoadError } from "@/components/market/load-error";
 import { Button } from "@/components/ui/button";
 import {
@@ -97,6 +97,7 @@ function Receipt({ trade }: { trade: TradeReceipt }) {
           <Row label={`${trade.symbol} after`}>
             {formatQuantity(trade.holdingAfter)} {trade.symbol}
           </Row>
+          <FxRow fxRate={trade.fxRate} />
           <Row label="Receipt ID">
             <span className="font-mono text-xs break-all">{trade.id}</span>
           </Row>
@@ -126,28 +127,5 @@ function Receipt({ trade }: { trade: TradeReceipt }) {
         </Button>
       </CardFooter>
     </Card>
-  );
-}
-
-function Row({
-  label,
-  strong,
-  children,
-}: {
-  label: string;
-  strong?: boolean;
-  children: ReactNode;
-}) {
-  return (
-    <div className="flex items-start justify-between gap-4 px-3 py-2">
-      <dt className="text-muted-foreground">{label}</dt>
-      <dd
-        className={
-          strong ? "figure text-right font-semibold" : "figure text-right"
-        }
-      >
-        {children}
-      </dd>
-    </div>
   );
 }

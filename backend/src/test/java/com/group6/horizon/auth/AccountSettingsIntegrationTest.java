@@ -86,6 +86,39 @@ class AccountSettingsIntegrationTest {
   }
 
   @Test
+  void theDisplayCurrencyIsSavedToTheAccount() throws Exception {
+    // G9: USD by default; CAD is kept on the account and the name is left alone
+    MvcResult ada = register();
+    mvc.perform(get("/api/v1/auth/me").cookie(access(ada)))
+        .andExpect(jsonPath("$.displayCurrency").value("USD"));
+    mvc.perform(
+            patch("/api/v1/auth/me")
+                .with(csrf())
+                .cookie(access(ada))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"displayCurrency\": \"CAD\"}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.displayCurrency").value("CAD"))
+        .andExpect(jsonPath("$.displayName").value("Ada"));
+    mvc.perform(get("/api/v1/auth/me").cookie(access(ada)))
+        .andExpect(jsonPath("$.displayCurrency").value("CAD"));
+  }
+
+  @Test
+  void aProfileUpdateNeedsSomethingToChange() throws Exception {
+    MvcResult ada = register();
+    for (String body : new String[] {"{}", "{\"displayCurrency\": \"EUR\"}"}) {
+      mvc.perform(
+              patch("/api/v1/auth/me")
+                  .with(csrf())
+                  .cookie(access(ada))
+                  .contentType(MediaType.APPLICATION_JSON)
+                  .content(body))
+          .andExpect(status().isBadRequest());
+    }
+  }
+
+  @Test
   void renameNeedsASessionAndCsrf() throws Exception {
     MvcResult ada = register();
     mvc.perform(

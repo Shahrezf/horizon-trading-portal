@@ -1,5 +1,6 @@
 package com.group6.horizon.auth;
 
+import com.group6.horizon.market.Currency;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -34,6 +35,11 @@ public class User {
   @Enumerated(EnumType.STRING)
   @Column(nullable = false, length = 16)
   private Role role = Role.TRADER;
+
+  /** Shows amounts in USD or CAD (G9). Money is always held in USD. */
+  @Enumerated(EnumType.STRING)
+  @Column(name = "display_currency", nullable = false, length = 3)
+  private Currency displayCurrency = Currency.USD;
 
   /** Null until the user opens the link in the verification email (FR-01). */
   @Column(name = "email_verified_at")
@@ -91,6 +97,14 @@ public class User {
 
   public void rename(String displayName) {
     this.displayName = displayName;
+  }
+
+  public Currency getDisplayCurrency() {
+    return displayCurrency;
+  }
+
+  public void showAmountsIn(Currency currency) {
+    this.displayCurrency = currency;
   }
 
   /** Takes an already-encoded BCrypt hash, never a raw password (F4, F5). */

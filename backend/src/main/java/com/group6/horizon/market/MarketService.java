@@ -11,6 +11,7 @@ import com.group6.horizon.market.dto.AssetList;
 import com.group6.horizon.market.dto.AssetQuote;
 import com.group6.horizon.market.dto.Candle;
 import com.group6.horizon.market.dto.Freshness;
+import com.group6.horizon.market.dto.FxRate;
 import com.group6.horizon.market.dto.OhlcSeries;
 import com.group6.horizon.market.dto.PricePoint;
 import com.group6.horizon.market.dto.PriceSeries;
@@ -57,6 +58,7 @@ public class MarketService {
   private final Clock clock;
   private final PriceSnapshotStore snapshots;
   private final CachedSource<List<MarketRow>> markets;
+  private final CachedSource<BigDecimal> usdToCad;
   private final Map<String, CachedSource<List<CandleRow>>> ohlc = new ConcurrentHashMap<>();
   private final Map<String, CachedSource<List<PriceRow>>> series = new ConcurrentHashMap<>();
 
@@ -70,6 +72,7 @@ public class MarketService {
     this.clock = clock;
     this.snapshots = snapshots;
     this.markets = new CachedSource<>("prices", props.marketsTtl());
+    this.usdToCad = new CachedSource<>("exchange rate", props.marketsTtl());
   }
 
   public AssetList listAssets() {
@@ -128,6 +131,36 @@ public class MarketService {
                   asset, new BigDecimal(Decimals.price(row.price())), r.freshness());
             })
         .toList();
+  }
+
+  /**
+   * The USD to CAD rate (G9), cached like the prices. With nothing fetched yet and CoinGecko down,
+   * a fixed sample rate flagged {@code mock}, so CAD can still be shown, clearly marked.
+   */
+  public FxRate fxRate() {
+    Result<BigDecimal> r = loadUsdToCad();
+    return new FxRate("USD", "CAD", Fx.rate(r.value()), r.freshness());
+  }
+
+  /**
+   * The rate an amount typed in CAD is converted at (G9). Like {@link #tradeQuote}, a stale or
+   * sample rate is refused rather than used for money.
+   */
+  public BigDecimal tradeUsdToCad() {
+    Result<BigDecimal> r = loadUsdToCad();
+    if (r.freshness().stale() || "mock".equals(r.freshness().source())) {
+      throw new ApiException(
+          HttpStatus.CONFLICT,
+          ErrorCode.FX_RATE_STALE,
+          "The USD to CAD rate is out of date, so amounts in CAD are paused. Try again in a few"
+              + " minutes, or switch to USD in Settings.");
+    }
+    return r.value();
+  }
+
+  private Result<BigDecimal> loadUsdToCad() {
+    return usdToCad.get(
+        client::usdToCad, rate -> {}, Optional::empty, () -> MockMarketData.USD_TO_CAD);
   }
 
   public OhlcSeries getOhlc(String symbol, int days) {

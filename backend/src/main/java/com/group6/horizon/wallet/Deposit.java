@@ -88,6 +88,10 @@ public class Deposit {
   @Column(name = "updated_at", nullable = false)
   private Instant updatedAt;
 
+  /** USD to CAD rate used when this was entered in CAD (G9, V11); null when entered in USD. */
+  @Column(name = "fx_rate", precision = 12, scale = 6, updatable = false)
+  private BigDecimal fxRate;
+
   protected Deposit() {}
 
   Deposit(
@@ -182,5 +186,14 @@ public class Deposit {
 
   public Instant getCreatedAt() {
     return createdAt;
+  }
+
+  /** Records that the amount was typed in CAD and converted at this rate (G9). */
+  void enteredInCad(BigDecimal usdToCad) {
+    this.fxRate = usdToCad;
+  }
+
+  public BigDecimal getFxRate() {
+    return fxRate;
   }
 }

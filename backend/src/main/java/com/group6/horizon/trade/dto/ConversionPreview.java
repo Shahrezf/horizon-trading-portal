@@ -19,4 +19,5 @@ public record ConversionPreview(
     String fee,
     String fromHoldingAfter,
     String toHoldingAfter,
-    Instant priceAsOf) {}
+    Instant priceAsOf,
+    String fxRate) {}

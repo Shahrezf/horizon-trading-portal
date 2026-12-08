@@ -5,6 +5,7 @@ import com.group6.horizon.audit.AuditLogService;
 import com.group6.horizon.common.ApiException;
 import com.group6.horizon.common.ErrorCode;
 import com.group6.horizon.market.Decimals;
+import com.group6.horizon.market.Fx;
 import com.group6.horizon.market.MarketService;
 import com.group6.horizon.market.TradeQuote;
 import com.group6.horizon.trade.dto.TradePage;
@@ -102,7 +103,8 @@ public class TradeService {
   /** Order review (FR-07, TC013): what the trade would do now. Nothing is saved. */
   public TradePreview preview(UUID userId, TradeRequest request) {
     requireQuantityOrAmount(request);
-    Fill fill = price(request, freshQuote(request.symbol()));
+    BigDecimal fx = fxRate(request);
+    Fill fill = price(inUsd(request, fx), freshQuote(request.symbol()));
     BigDecimal cash = ledger.cash(userId);
     BigDecimal held =
         holdings
@@ -118,7 +120,8 @@ public class TradeService {
         Decimals.money(fill.total()),
         Decimals.money(cashAfter(fill, cash)),
         quantity(holdingAfter(fill, held)),
-        fill.priceAsOf());
+        fill.priceAsOf(),
+        Fx.rate(fx));
   }
 
   /** Executes a trade (FR-06, FR-08). 201 when new, 200 when the key is replayed. */
@@ -134,8 +137,9 @@ public class TradeService {
     Fill fill;
     TradeResult result;
     try {
-      fill = price(request, freshQuote(request.symbol()));
-      result = transaction.execute(tx -> executeLocked(userId, idempotencyKey, hash, fill));
+      BigDecimal fx = fxRate(request);
+      fill = price(inUsd(request, fx), freshQuote(request.symbol()));
+      result = transaction.execute(tx -> executeLocked(userId, idempotencyKey, hash, fill, fx));
     } catch (ApiException e) {
       if (AUDITED_REJECTIONS.contains(e.getCode())) {
         rejected(userId, request, e, clientIp);
@@ -184,7 +188,8 @@ public class TradeService {
         result.getTotalElements());
   }
 
-  private TradeResult executeLocked(UUID userId, UUID idempotencyKey, String hash, Fill fill) {
+  private TradeResult executeLocked(
+      UUID userId, UUID idempotencyKey, String hash, Fill fill, BigDecimal fx) {
     trades
         .lockUser(userId)
         .orElseThrow(
@@ -204,9 +209,10 @@ public class TradeService {
     checkAffordable(fill, cash, held);
 
     BigDecimal holdingAfter = holdingAfter(fill, held);
-    Trade trade =
-        trades.saveAndFlush(
-            new Trade(userId, idempotencyKey, hash, fill, cashAfter(fill, cash), holdingAfter));
+    Trade entered =
+        new Trade(userId, idempotencyKey, hash, fill, cashAfter(fill, cash), holdingAfter);
+    entered.enteredInCad(fx);
+    Trade trade = trades.saveAndFlush(entered);
     ledger.recordTrade(userId, trade.getId(), fill.buy(), fill.total());
 
     if (fill.buy()) {
@@ -233,6 +239,19 @@ public class TradeService {
           "This order key was already used for a different order.");
     }
     return new TradeResult(receipt(trade), false);
+  }
+
+  /** The USD to CAD rate for an order entered in CAD (G9), or null for USD. */
+  private BigDecimal fxRate(TradeRequest request) {
+    return request.enteredInCad() ? market.tradeUsdToCad() : null;
+  }
+
+  /** The order with a CAD amount converted to USD; unchanged for USD or a quantity (G9). */
+  static TradeRequest inUsd(TradeRequest request, BigDecimal fx) {
+    if (fx == null || request.amount() == null) {
+      return request;
+    }
+    return request.withUsdAmount(Fx.toUsd(request.amount(), fx));
   }
 
   private TradeQuote freshQuote(String symbol) {
@@ -324,7 +343,9 @@ public class TradeService {
             + "|"
             + plain(request.quantity())
             + "|"
-            + plain(request.amount());
+            + plain(request.amount())
+            // CAD orders hash differently; USD hashes are unchanged from before G9
+            + (request.enteredInCad() ? "|CAD" : "");
     try {
       byte[] digest =
           MessageDigest.getInstance("SHA-256").digest(canonical.getBytes(StandardCharsets.UTF_8));
@@ -354,7 +375,8 @@ public class TradeService {
         quantity(t.getHoldingAfter()),
         Decimals.money(t.getFee()),
         t.getConversionId(),
-        t.getExecutedAt());
+        t.getExecutedAt(),
+        Fx.rate(t.getFxRate()));
   }
 
   private static TradeSummary summary(Trade t) {
