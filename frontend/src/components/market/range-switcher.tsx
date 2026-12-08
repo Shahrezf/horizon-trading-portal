@@ -5,20 +5,26 @@ import { RANGES, type ChartRange, type RangeDays } from "@/lib/api/market";
 
 /**
  * Segmented 1D / 7D / 1M / 3M control for price charts. With `withLive`, a "Live" item
- * comes first (the coin page, F7).
+ * comes first (the coin page, F7). `only` limits it to some of the day ranges (the
+ * Portfolio chart offers 7D, 1M and 3M, G6).
  */
 export function RangeSwitcher<T extends ChartRange = RangeDays>({
   value,
   onChange,
   withLive,
+  only,
 }: {
   value: T;
   onChange: (range: T) => void;
   withLive?: boolean;
+  only?: readonly number[];
 }) {
   const items = [
     ...(withLive ? [{ value: "live", label: "Live" }] : []),
-    ...RANGES.map((r) => ({ value: String(r.days), label: r.label })),
+    ...RANGES.filter((r) => !only || only.includes(r.days)).map((r) => ({
+      value: String(r.days),
+      label: r.label,
+    })),
   ];
   return (
     <ToggleGroup

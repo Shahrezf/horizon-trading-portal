@@ -43,7 +43,14 @@ import org.springframework.transaction.annotation.Transactional;
 public class PortfolioService {
 
   /** Days of history on the performance chart. */
-  static final int HISTORY_DAYS = 30;
+  /** Days of history for the Portfolio chart's 7D, 1M and 3M ranges (G6). */
+  static final int HISTORY_DAYS = 90;
+
+  /**
+   * CoinGecko gives 4-hour candles for up to 30 days and 4-day candles for 90, so days inside the
+   * last 30 are priced from the finer series and older days from the 90-day one.
+   */
+  static final int FINE_CLOSES_DAYS = 30;
 
   private final Ledger ledger;
   private final LedgerRepository ledgerEntries;
@@ -147,7 +154,7 @@ public class PortfolioService {
     }
 
     PriceBoard live = market.prices();
-    Map<TrackedAsset, NavigableMap<Instant, BigDecimal>> closes = new EnumMap<>(TrackedAsset.class);
+    Closes closes = new Closes();
     Map<String, BigDecimal> coins = new HashMap<>();
     BigDecimal cash = BigDecimal.ZERO;
     int nextEntry = 0;
@@ -187,18 +194,31 @@ public class PortfolioService {
   }
 
   /** The last close before {@code cutoff}; the first known close or the live price otherwise. */
-  private BigDecimal closeOn(
-      Map<TrackedAsset, NavigableMap<Instant, BigDecimal>> closes,
-      TrackedAsset asset,
-      Instant cutoff,
-      PriceBoard live) {
-    NavigableMap<Instant, BigDecimal> series =
-        closes.computeIfAbsent(asset, a -> market.closes(a, HISTORY_DAYS));
-    Map.Entry<Instant, BigDecimal> at = series.lowerEntry(cutoff);
+  private BigDecimal closeOn(Closes closes, TrackedAsset asset, Instant cutoff, PriceBoard live) {
+    NavigableMap<Instant, BigDecimal> fine =
+        closes.fine.computeIfAbsent(asset, a -> market.closes(a, FINE_CLOSES_DAYS));
+    if (!fine.isEmpty() && fine.firstKey().isBefore(cutoff)) {
+      return fine.lowerEntry(cutoff).getValue();
+    }
+    // Older than the 30-day candles: the coarser 90-day ones, fetched only when needed
+    NavigableMap<Instant, BigDecimal> coarse =
+        closes.coarse.computeIfAbsent(asset, a -> market.closes(a, HISTORY_DAYS));
+    Map.Entry<Instant, BigDecimal> at = coarse.lowerEntry(cutoff);
     if (at == null) {
-      at = series.firstEntry();
+      at = coarse.firstEntry();
+    }
+    if (at == null) {
+      at = fine.firstEntry();
     }
     return at != null ? at.getValue() : live.prices().get(asset);
+  }
+
+  /** Closes fetched during one history build, per coin and candle size. */
+  private static final class Closes {
+    final Map<TrackedAsset, NavigableMap<Instant, BigDecimal>> fine =
+        new EnumMap<>(TrackedAsset.class);
+    final Map<TrackedAsset, NavigableMap<Instant, BigDecimal>> coarse =
+        new EnumMap<>(TrackedAsset.class);
   }
 
   private static BigDecimal money(BigDecimal value) {

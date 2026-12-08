@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useId } from "react";
 import {
   Area,
   AreaChart,
@@ -10,8 +10,11 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { RotateCcwIcon, ZoomInIcon, ZoomOutIcon } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import {
+  useChartZoom,
+  withinPlusEdges,
+  ZoomControls,
+} from "@/components/charts/chart-zoom";
 import {
   ChartContainer,
   ChartTooltip,
@@ -19,12 +22,7 @@ import {
 } from "@/components/ui/chart";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toChartNumber, type Candle, type PricePoint } from "@/lib/api/market";
-import {
-  clampDomain,
-  timeAtX,
-  zoomAround,
-  type Domain,
-} from "@/lib/chart-zoom";
+import type { Domain } from "@/lib/chart-zoom";
 import { formatPrice } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -48,9 +46,6 @@ const fullFormat = new Intl.DateTimeFormat("en-US", {
 const MARGIN = { top: 8, right: 4, bottom: 0, left: 4 };
 const Y_AXIS_WIDTH = 72;
 const TWO_DAYS_MS = 2 * 24 * 60 * 60 * 1000;
-/** A drag shorter than this many pixels is a click, not a zoom. */
-const MIN_DRAG_PX = 6;
-const BUTTON_ZOOM = 0.5;
 
 /** Change over the visible range, for the chart header. Display only. */
 export function rangeChange(candles: Candle[]): string | null {
@@ -116,51 +111,18 @@ function ZoomableChart({
   className?: string;
 }) {
   const gradientId = useId().replace(/:/g, "");
-  const wrapperRef = useRef<HTMLDivElement>(null);
-  const [zoom, setZoom] = useState<Domain | null>(null);
-  const [drag, setDrag] = useState<{ from: number; to: number } | null>(null);
-  const dragStartX = useRef(0);
-
   const data: Point[] = points.map((p) => ({
     time: p.time * 1000,
     price: toChartNumber(p.price),
     priceText: p.price,
   }));
   const full: Domain = [data[0].time, data[data.length - 1].time];
-  const domain: Domain = zoom ?? full;
+  const { wrapperProps, zoom, domain, drag, zoomIn, zoomOut, reset } =
+    useChartZoom(full, {
+      left: MARGIN.left,
+      nonPlotWidth: MARGIN.left + MARGIN.right + Y_AXIS_WIDTH,
+    });
   const visible = zoom ? withinPlusEdges(data, zoom) : data;
-
-  // Latest values for the wheel listener, which is attached once
-  const view = useRef({ zoom, full, domain });
-  useEffect(() => {
-    view.current = { zoom, full, domain };
-  });
-
-  const timeAt = (clientX: number) => {
-    const rect = wrapperRef.current?.getBoundingClientRect();
-    if (!rect) return domain[0];
-    const plotWidth = rect.width - MARGIN.left - MARGIN.right - Y_AXIS_WIDTH;
-    return timeAtX(clientX - rect.left, MARGIN.left, plotWidth, domain);
-  };
-
-  useEffect(() => {
-    const el = wrapperRef.current;
-    if (!el) return;
-    // Pinch on a trackpad arrives as a wheel event with ctrlKey set. Plain scrolling is
-    // left alone so the page still scrolls past the chart.
-    const onWheel = (e: WheelEvent) => {
-      if (!e.ctrlKey && !e.metaKey) return;
-      e.preventDefault();
-      const rect = el.getBoundingClientRect();
-      const { zoom: z, full: f, domain: d } = view.current;
-      const plotWidth = rect.width - MARGIN.left - MARGIN.right - Y_AXIS_WIDTH;
-      const center = timeAtX(e.clientX - rect.left, MARGIN.left, plotWidth, d);
-      const factor = Math.min(Math.max(Math.exp(e.deltaY * 0.01), 0.5), 2);
-      setZoom(zoomAround(z, f, center, factor));
-    };
-    el.addEventListener("wheel", onWheel, { passive: false });
-    return () => el.removeEventListener("wheel", onWheel);
-  }, []);
 
   const first = visible[0];
   const last = visible[visible.length - 1];
@@ -175,28 +137,7 @@ function ZoomableChart({
 
   return (
     <div className="flex flex-col gap-2">
-      <div
-        ref={wrapperRef}
-        className="cursor-crosshair touch-pan-y select-none"
-        onPointerDown={(e) => {
-          if (e.button !== 0 || e.pointerType === "touch") return;
-          dragStartX.current = e.clientX;
-          const t = timeAt(e.clientX);
-          setDrag({ from: t, to: t });
-        }}
-        onPointerMove={(e) => {
-          if (drag) setDrag({ ...drag, to: timeAt(e.clientX) });
-        }}
-        onPointerUp={(e) => {
-          if (!drag) return;
-          if (Math.abs(e.clientX - dragStartX.current) >= MIN_DRAG_PX) {
-            setZoom(clampDomain([drag.from, timeAt(e.clientX)], full));
-          }
-          setDrag(null);
-        }}
-        onPointerLeave={() => setDrag(null)}
-        onDoubleClick={() => setZoom(null)}
-      >
+      <div {...wrapperProps}>
         <ChartContainer
           config={config}
           className={cn("aspect-auto h-64 w-full", className)}
@@ -309,71 +250,14 @@ function ZoomableChart({
           </AreaChart>
         </ChartContainer>
       </div>
-      <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
-        <span className="hidden sm:inline">
-          Drag to zoom · pinch or Ctrl+scroll · double-click to reset
-        </span>
-        <div className="ml-auto flex items-center gap-1">
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-xs"
-            aria-label="Zoom in"
-            onClick={() =>
-              setZoom(
-                zoomAround(
-                  zoom,
-                  full,
-                  (domain[0] + domain[1]) / 2,
-                  BUTTON_ZOOM,
-                ),
-              )
-            }
-          >
-            <ZoomInIcon aria-hidden />
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-xs"
-            aria-label="Zoom out"
-            disabled={!zoom}
-            onClick={() =>
-              setZoom(
-                zoomAround(
-                  zoom,
-                  full,
-                  (domain[0] + domain[1]) / 2,
-                  1 / BUTTON_ZOOM,
-                ),
-              )
-            }
-          >
-            <ZoomOutIcon aria-hidden />
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="xs"
-            disabled={!zoom}
-            onClick={() => setZoom(null)}
-          >
-            <RotateCcwIcon aria-hidden />
-            Reset zoom
-          </Button>
-        </div>
-      </div>
+      <ZoomControls
+        zoomed={zoom !== null}
+        onZoomIn={zoomIn}
+        onZoomOut={zoomOut}
+        onReset={reset}
+      />
     </div>
   );
-}
-
-/** Points inside the zoom, plus one on each side so the line runs to the edges. */
-function withinPlusEdges(data: Point[], [start, end]: Domain): Point[] {
-  let from = data.findIndex((p) => p.time >= start);
-  if (from === -1) from = data.length - 1;
-  let to = data.length - 1;
-  while (to > 0 && data[to].time > end) to--;
-  return data.slice(Math.max(from - 1, 0), Math.min(to + 2, data.length));
 }
 
 type DotProps = {

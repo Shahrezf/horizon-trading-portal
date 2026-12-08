@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { clampDomain, timeAtX, zoomAround } from "@/lib/chart-zoom";
+import {
+  clampDomain,
+  resolveZoom,
+  timeAtX,
+  toZoomState,
+  zoomAround,
+  zoomTowardsLatest,
+} from "@/lib/chart-zoom";
 
 const full = [0, 1000] as const;
 
@@ -43,5 +50,39 @@ describe("timeAtX", () => {
     expect(timeAtX(4, 4, 100, [0, 1000])).toBe(0);
     expect(timeAtX(54, 4, 100, [0, 1000])).toBe(500);
     expect(timeAtX(500, 4, 100, [0, 1000])).toBe(1000);
+  });
+});
+
+describe("zoomTowardsLatest (G5)", () => {
+  it("zooms in anchored at the end, so the newest point stays in view", () => {
+    expect(zoomTowardsLatest(null, full, 0.5)).toEqual([500, 1000]);
+    expect(zoomTowardsLatest([500, 1000], full, 0.5)).toEqual([750, 1000]);
+  });
+
+  it("keeps the right edge of a zoom that does not reach the end", () => {
+    expect(zoomTowardsLatest([200, 600], full, 0.5)).toEqual([400, 600]);
+  });
+
+  it("zooms back out towards the start, then to the whole range", () => {
+    expect(zoomTowardsLatest([750, 1000], full, 2)).toEqual([500, 1000]);
+    expect(zoomTowardsLatest([500, 1000], full, 2)).toBeNull();
+  });
+});
+
+describe("pinned zoom follows new points (G5)", () => {
+  it("pins a zoom that ends at the newest point, not one that ends earlier", () => {
+    expect(toZoomState([500, 1000], full)?.pinned).toBe(true);
+    expect(toZoomState([200, 600], full)?.pinned).toBe(false);
+    expect(toZoomState(null, full)).toBeNull();
+  });
+
+  it("moves a pinned zoom along when a new point arrives, keeping its width", () => {
+    const state = toZoomState([500, 1000], full);
+    expect(resolveZoom(state, [0, 1200])).toEqual([700, 1200]);
+  });
+
+  it("leaves an unpinned zoom where it was", () => {
+    const state = toZoomState([200, 600], full);
+    expect(resolveZoom(state, [0, 1200])).toEqual([200, 600]);
   });
 });
