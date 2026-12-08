@@ -1,11 +1,13 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { CoinsIcon, LineChartIcon } from "lucide-react";
 import { EmptyState } from "@/components/empty-state";
 import { LoadError } from "@/components/market/load-error";
 import { AllocationChart } from "@/components/portfolio/allocation-chart";
 import { HoldingsTable } from "@/components/portfolio/holdings-table";
+import { RangeSwitcher } from "@/components/market/range-switcher";
 import { PerformanceChart } from "@/components/portfolio/performance-chart";
 import { Button } from "@/components/ui/button";
 import {
@@ -19,17 +21,34 @@ import { Skeleton } from "@/components/ui/skeleton";
 import type { ApiState } from "@/lib/api/use-api";
 import type { AssetQuote } from "@/lib/api/market";
 import { usePortfolioHistory, type Portfolio } from "@/lib/api/portfolio";
+import {
+  lastDays,
+  PORTFOLIO_RANGES,
+  type PortfolioRange,
+} from "@/lib/portfolio-range";
 import { cn } from "@/lib/utils";
 
-/** Total value day by day (FR-04), rebuilt by the backend from the ledger and trades. */
+/**
+ * Total value day by day (FR-04), rebuilt by the backend from the ledger and trades, over
+ * 7D, 1M or 3M with zoom (G6).
+ */
 export function PerformanceCard({ className }: { className?: string }) {
   const history = usePortfolioHistory();
-  const points = history.data?.points;
+  const [range, setRange] = useState<PortfolioRange>(30);
+  const all = history.data?.points;
+  const points = all && lastDays(all, range);
   return (
     <Card className={className}>
-      <CardHeader>
-        <CardTitle>Portfolio performance</CardTitle>
-        <CardDescription>Total value at the end of each day</CardDescription>
+      <CardHeader className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <CardTitle>Portfolio performance</CardTitle>
+          <CardDescription>Total value at the end of each day</CardDescription>
+        </div>
+        <RangeSwitcher
+          value={range}
+          onChange={(r) => setRange(r as PortfolioRange)}
+          only={PORTFOLIO_RANGES}
+        />
       </CardHeader>
       <CardContent>
         {history.error && !history.data ? (
@@ -44,10 +63,11 @@ export function PerformanceCard({ className }: { className?: string }) {
           <EmptyState
             icon={<LineChartIcon aria-hidden className="size-5" />}
             title="Your history starts today"
-            description="Come back tomorrow: this chart adds your portfolio's value at the end of each day, for the last 30 days."
+            description="Come back tomorrow: this chart adds your portfolio's value at the end of each day, for up to 90 days."
           />
         ) : (
-          <PerformanceChart points={points} />
+          // A new range starts unzoomed
+          <PerformanceChart key={range} points={points} />
         )}
       </CardContent>
     </Card>

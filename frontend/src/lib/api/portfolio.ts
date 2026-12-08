@@ -29,7 +29,7 @@ function browserTimeZone(): string | undefined {
 }
 
 /**
- * Total value at the end of each of the last 30 days, oldest first. Days are the
+ * Total value at the end of each of the last 90 days, oldest first. Days are the
  * user's own (their browser's time zone), so today's point is today's date (#102).
  */
 export function usePortfolioHistory() {

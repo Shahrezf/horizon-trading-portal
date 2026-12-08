@@ -870,10 +870,11 @@ paths:
       summary: Total portfolio value at the end of each day, for the performance chart (FR-04)
       description: |
         One point per day in the user's time zone (`tz`, UTC when left out) for the last
-        30 days, starting the day the wallet was first funded (empty before that). Rebuilt
-        from the ledger and the trades: cash up to that day's local midnight plus coins
-        held then, priced at the last close before it. Today's point uses the live price,
-        so it matches `GET /portfolio`.
+        90 days, starting the day the wallet was first funded (empty before that). The
+        client shows 7D, 1M or 3M from it. Rebuilt from the ledger and the trades: cash up to
+        that day's local midnight plus coins held then, priced at the last close before it
+        (4-hour candles for the last 30 days, 4-day candles before that). Today's point uses
+        the live price, so it matches `GET /portfolio`.
       parameters:
         - name: tz
           in: query

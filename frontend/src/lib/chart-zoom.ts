@@ -52,3 +52,41 @@ export function timeAtX(
   const clamped = Math.min(Math.max(share, 0), 1);
   return domain[0] + clamped * (domain[1] - domain[0]);
 }
+
+/**
+ * Zoom by `factor` keeping the right-hand edge where it is, so the newest prices stay in view
+ * (G5). Used by the + and - buttons.
+ */
+export function zoomTowardsLatest(
+  current: Domain | null,
+  full: Domain,
+  factor: number,
+): Domain | null {
+  return zoomAround(current, full, (current ?? full)[1], factor);
+}
+
+/**
+ * A zoom as the chart keeps it. `pinned` means the view ends at the newest point, so it
+ * moves along when new points arrive instead of staying on an old stretch (G5).
+ */
+export type ZoomState = { domain: Domain; pinned: boolean };
+
+/** Remembers whether a new zoom reaches the newest point. Null means "not zoomed". */
+export function toZoomState(
+  domain: Domain | null,
+  full: Domain,
+): ZoomState | null {
+  return domain ? { domain, pinned: domain[1] >= full[1] } : null;
+}
+
+/** The domain to draw now. A pinned zoom keeps its width and ends at the newest point. */
+export function resolveZoom(
+  state: ZoomState | null,
+  full: Domain,
+): Domain | null {
+  if (!state) return null;
+  const [start, end] = state.domain;
+  return state.pinned
+    ? clampDomain([full[1] - (end - start), full[1]], full)
+    : clampDomain(state.domain, full);
+}

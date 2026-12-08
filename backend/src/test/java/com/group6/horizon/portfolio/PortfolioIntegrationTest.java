@@ -157,13 +157,45 @@ class PortfolioIntegrationTest {
   }
 
   @Test
-  void historyCoversAtMostThirtyDays() throws Exception {
-    deposit("10000.00", noon(LocalDate.now(ZoneOffset.UTC).minusDays(90)));
+  void historyCoversAtMostNinetyDays() throws Exception {
+    LocalDate today = LocalDate.now(ZoneOffset.UTC);
+    deposit("10000.00", noon(today.minusDays(120)));
 
     mvc.perform(get("/api/v1/portfolio/history").cookie(user))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.points.length()").value(PortfolioService.HISTORY_DAYS))
-        .andExpect(jsonPath("$.points[29].value").value("10000.00"));
+        .andExpect(jsonPath("$.points.length()").value(90))
+        .andExpect(jsonPath("$.points[0].date").value(today.minusDays(89).toString()))
+        .andExpect(jsonPath("$.points[89].date").value(today.toString()))
+        .andExpect(jsonPath("$.points[89].value").value("10000.00"));
+  }
+
+  @Test
+  void daysOlderThanThirtyArePricedFromTheNinetyDayCandles() throws Exception {
+    // G6: the 30-day candles start 30 days ago, so older days need the 90-day ones
+    LocalDate today = LocalDate.now(ZoneOffset.UTC);
+    deposit("10000.00", noon(today.minusDays(60)));
+    buy("BTC", "0.1", "50000", "5000.00", noon(today.minusDays(60)));
+
+    TreeMap<Instant, BigDecimal> fine = new TreeMap<>();
+    fine.put(noon(today.minusDays(29)), new BigDecimal("58000"));
+    TreeMap<Instant, BigDecimal> coarse = new TreeMap<>();
+    coarse.put(noon(today.minusDays(60)), new BigDecimal("40000"));
+    coarse.put(noon(today.minusDays(44)), new BigDecimal("45000"));
+    // Coarser and older than the fine close for the same days; must not be used there
+    coarse.put(noon(today.minusDays(28)), new BigDecimal("1"));
+    when(market.closes(TrackedAsset.BTC, 30)).thenReturn(fine);
+    when(market.closes(TrackedAsset.BTC, 90)).thenReturn(coarse);
+
+    mvc.perform(get("/api/v1/portfolio/history").cookie(user))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.points.length()").value(61))
+        // Day 60 ago: 5,000 cash + 0.1 BTC at the 90-day close of 40,000
+        .andExpect(jsonPath("$.points[0].value").value("9000.00"))
+        // 44 days ago: the next 90-day close
+        .andExpect(jsonPath("$.points[16].value").value("9500.00"))
+        // 29 days ago: the 30-day close wins over the 90-day series
+        .andExpect(jsonPath("$.points[31].value").value("10800.00"))
+        .andExpect(jsonPath("$.points[32].value").value("10800.00"));
   }
 
   @Test
