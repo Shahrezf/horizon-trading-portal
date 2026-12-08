@@ -19,6 +19,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { PositionCard } from "@/components/trade/position-card";
 import { TradePanel } from "@/components/trade/trade-panel";
 import {
   RANGES,
@@ -28,6 +29,7 @@ import {
   type AssetDetail,
   type RangeDays,
 } from "@/lib/api/market";
+import { usePortfolio } from "@/lib/api/portfolio";
 import {
   formatCompactMoney,
   formatMoney,
@@ -40,6 +42,8 @@ export function AssetView({ symbol }: { symbol: string }) {
   const [days, setDays] = useState<RangeDays>(7);
   const asset = useAsset(symbol);
   const ohlc = useOhlc(symbol, days);
+  // Shared by the position card and the trade panel (FR-04)
+  const portfolio = usePortfolio();
 
   if (asset.error?.code === "UNKNOWN_ASSET" || asset.error?.status === 404) {
     return <UnknownCoin symbol={symbol} />;
@@ -108,8 +112,9 @@ export function AssetView({ symbol }: { symbol: string }) {
         </Card>
 
         <div className="flex flex-col gap-4">
+          <PositionCard symbol={symbol} portfolio={portfolio} />
+          <TradePanel asset={a} portfolio={portfolio} />
           <StatsCard asset={a} />
-          <TradePanel asset={a} />
         </div>
       </div>
     </div>
