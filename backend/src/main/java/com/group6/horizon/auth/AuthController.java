@@ -1,9 +1,13 @@
 package com.group6.horizon.auth;
 
 import com.group6.horizon.auth.AuthService.Session;
+import com.group6.horizon.auth.dto.ChangePasswordRequest;
 import com.group6.horizon.auth.dto.CurrentUserResponse;
+import com.group6.horizon.auth.dto.ForgotPasswordRequest;
 import com.group6.horizon.auth.dto.LoginRequest;
 import com.group6.horizon.auth.dto.RegisterRequest;
+import com.group6.horizon.auth.dto.ResetPasswordRequest;
+import com.group6.horizon.auth.dto.UpdateProfileRequest;
 import com.group6.horizon.auth.dto.VerifyEmailRequest;
 import com.group6.horizon.common.ApiException;
 import com.group6.horizon.common.ClientInfo;
@@ -17,6 +21,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.CookieValue;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -30,12 +35,17 @@ public class AuthController {
   private final AuthService auth;
   private final CookieService cookies;
   private final EmailVerificationService verification;
+  private final PasswordResetService passwordReset;
 
   public AuthController(
-      AuthService auth, CookieService cookies, EmailVerificationService verification) {
+      AuthService auth,
+      CookieService cookies,
+      EmailVerificationService verification,
+      PasswordResetService passwordReset) {
     this.auth = auth;
     this.cookies = cookies;
     this.verification = verification;
+    this.passwordReset = passwordReset;
   }
 
   @PostMapping("/register")
@@ -98,9 +108,56 @@ public class AuthController {
     return ResponseEntity.noContent().build();
   }
 
+  /** Public. Always 202, so the response never says whether the email has an account (F4). */
+  @PostMapping("/password/forgot")
+  public ResponseEntity<Void> forgotPassword(
+      @Valid @RequestBody ForgotPasswordRequest body, HttpServletRequest request) {
+    passwordReset.requestReset(body.email(), ClientInfo.from(request));
+    return ResponseEntity.accepted().build();
+  }
+
+  /** Public: the emailed token is the credential. Signs out every device; does not sign in. */
+  @PostMapping("/password/reset")
+  public ResponseEntity<Void> resetPassword(
+      @Valid @RequestBody ResetPasswordRequest body, HttpServletRequest request) {
+    passwordReset.reset(body.token(), body.newPassword(), ClientInfo.from(request));
+    return ResponseEntity.noContent().build();
+  }
+
   /** Identity comes only from the verified access token, never from the request. */
   @GetMapping("/me")
   public CurrentUserResponse me(@AuthenticationPrincipal Jwt jwt) {
     return auth.currentUser(UUID.fromString(jwt.getSubject()));
+  }
+
+  /** Settings: change the display name (F5). */
+  @PatchMapping("/me")
+  public CurrentUserResponse updateProfile(
+      @AuthenticationPrincipal Jwt jwt,
+      @Valid @RequestBody UpdateProfileRequest body,
+      HttpServletRequest request) {
+    return auth.updateProfile(UUID.fromString(jwt.getSubject()), body, ClientInfo.from(request));
+  }
+
+  /** Settings: change the password (F5). Other devices are signed out; this one stays in. */
+  @PostMapping("/password")
+  public ResponseEntity<Void> changePassword(
+      @AuthenticationPrincipal Jwt jwt,
+      @Valid @RequestBody ChangePasswordRequest body,
+      HttpServletRequest request,
+      HttpServletResponse response) {
+    Session session =
+        auth.changePassword(UUID.fromString(jwt.getSubject()), body, ClientInfo.from(request));
+    cookies.setSession(response, session.accessToken(), session.refreshToken());
+    return ResponseEntity.noContent().build();
+  }
+
+  /** Settings: sign out of every device, this one included (F5). */
+  @PostMapping("/logout-all")
+  public ResponseEntity<Void> logoutAll(
+      @AuthenticationPrincipal Jwt jwt, HttpServletRequest request, HttpServletResponse response) {
+    auth.logoutAll(UUID.fromString(jwt.getSubject()), ClientInfo.from(request));
+    cookies.clear(response);
+    return ResponseEntity.noContent().build();
   }
 }

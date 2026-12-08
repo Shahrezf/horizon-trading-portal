@@ -43,7 +43,10 @@ public class SecurityConfig {
     "/api/v1/auth/logout",
     // The emailed link may be opened in another browser, so the token alone authenticates it.
     // Resending (/auth/verify-email/resend) needs a session and is not listed here.
-    "/api/v1/auth/verify-email"
+    "/api/v1/auth/verify-email",
+    // Forgot password (F4): signed out by definition. The emailed token authenticates the reset.
+    "/api/v1/auth/password/forgot",
+    "/api/v1/auth/password/reset"
   };
 
   /** Public only while springdoc serves them (local dev). Otherwise denied like any other path. */

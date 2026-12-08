@@ -57,6 +57,19 @@ app:
     signing-key: ${JWT_SIGNING_KEY:}
     access-ttl: 15m
     refresh-ttl: 7d
+    # Failed logins allowed before 429 (F3). Counted from audit_log, so restarts do not reset it
+    login-limit:
+      max-per-email: 5
+      max-per-ip: 20
+      window: 15m
+    password-reset:
+      # The emailed link: {link-base-url}/reset-password?token=...
+      link-base-url: ${FRONTEND_ORIGIN:http://localhost:3000}
+      token-ttl: 1h
+      # Per email: one request a minute, five an hour. Per IP: five an hour
+      cooldown: 60s
+      max-per-hour: 5
+      max-per-ip-per-hour: 5
     email-verification:
       # The emailed link: {link-base-url}/verify-email?token=...
       link-base-url: ${FRONTEND_ORIGIN:http://localhost:3000}

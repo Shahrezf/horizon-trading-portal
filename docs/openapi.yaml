@@ -159,6 +159,12 @@ paths:
       tags: [auth]
       operationId: login
       summary: Sign in (TC001, TC002)
+      description: |
+        After 5 failed attempts for one email, or 20 from one IP, within 15 minutes,
+        login is refused with 429 `RATE_LIMITED` and a Retry-After header, even with the
+        right password, until the oldest failure leaves the window (F3). Unknown emails
+        count the same, so the limit does not reveal which accounts exist. Refusals are
+        audited as `LOGIN_RATE_LIMITED`.
       security:
         - csrfToken: []
       requestBody:
@@ -275,6 +281,62 @@ paths:
               schema: { $ref: "#/components/schemas/ProblemDetail" }
         "429": { $ref: "#/components/responses/RateLimited" }
 
+  /api/v1/auth/password/forgot:
+    post:
+      tags: [auth]
+      operationId: forgotPassword
+      summary: Email a password reset link (F4)
+      description: |
+        Public. Always 202, whether or not the email has an account, so the response
+        never reveals which emails exist. If it does, earlier reset links stop working
+        and a new single-use link `/reset-password?token=...` is emailed, valid for 1
+        hour. Limited to one request a minute and 5 an hour per email (known or not),
+        and 5 an hour per IP (429 with Retry-After). Every request is audited as
+        `PASSWORD_RESET_REQUESTED`.
+      security:
+        - csrfToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ForgotPasswordRequest" }
+      responses:
+        "202":
+          description: Accepted. If an account exists, a link is on its way.
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "403": { $ref: "#/components/responses/CsrfInvalid" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+
+  /api/v1/auth/password/reset:
+    post:
+      tags: [auth]
+      operationId: resetPassword
+      summary: Set a new password with the token from the emailed link (F4)
+      description: |
+        Public: the token is the credential. Sets the new password, marks the token
+        used, revokes every refresh session (signs out all devices; access tokens
+        already issued expire within 15 minutes), and marks the email verified. It does
+        not sign the user in. Audited as `PASSWORD_RESET`; failures as
+        `PASSWORD_RESET_FAILED` (NFR-09).
+      security:
+        - csrfToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ResetPasswordRequest" }
+      responses:
+        "204":
+          description: Password changed. Send the user to /login.
+        "400":
+          description: |
+            `RESET_TOKEN_INVALID` (unknown, already used or replaced by a newer email),
+            `RESET_TOKEN_EXPIRED`, or `VALIDATION_FAILED` (`fieldErrors.newPassword`).
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/ProblemDetail" }
+        "403": { $ref: "#/components/responses/CsrfInvalid" }
+
   /api/v1/auth/me:
     get:
       tags: [auth]
@@ -288,6 +350,76 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/CurrentUser" }
         "401": { $ref: "#/components/responses/Unauthorized" }
+    patch:
+      tags: [auth]
+      operationId: updateProfile
+      summary: Change the display name (F5)
+      description: |
+        Settings page. Same rules as at sign-up (trimmed, 1 to 50 characters). The email
+        cannot be changed. Audited as `PROFILE_UPDATED`.
+      security:
+        - csrfToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateProfileRequest" }
+      responses:
+        "200":
+          description: The updated user
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CurrentUser" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/CsrfInvalid" }
+
+  /api/v1/auth/password:
+    post:
+      tags: [auth]
+      operationId: changePassword
+      summary: Change the password of the signed-in user (F5)
+      description: |
+        Settings page. Checks the current password with BCrypt. A wrong one is a 400 on
+        `currentPassword`, audited as `PASSWORD_CHANGE_FAILED`; after 5 wrong in 15
+        minutes the endpoint returns 429. On success every refresh session of the user
+        is revoked (other devices are signed out within 15 minutes) and this browser
+        gets a fresh session. Audited as `PASSWORD_CHANGED`.
+      security:
+        - csrfToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ChangePasswordRequest" }
+      responses:
+        "204":
+          description: Password changed
+          headers:
+            Set-Cookie:
+              description: New `hz_access` and `hz_refresh` for this browser
+              schema: { type: string }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/CsrfInvalid" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+
+  /api/v1/auth/logout-all:
+    post:
+      tags: [auth]
+      operationId: logoutAll
+      summary: Sign out of every device (F5)
+      description: |
+        Revokes every refresh session of the signed-in user and clears this browser's
+        cookies. Other devices lose access when their access token expires (within 15
+        minutes). Audited as `LOGOUT_ALL`.
+      security:
+        - csrfToken: []
+      responses:
+        "204":
+          description: Signed out everywhere, cookies cleared
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/CsrfInvalid" }
 
   # ------------------------------------------------------------------ bank
   /api/v1/bank/accounts:
@@ -825,6 +957,8 @@ components:
             - EMAIL_ALREADY_VERIFIED
             - VERIFICATION_TOKEN_INVALID
             - VERIFICATION_TOKEN_EXPIRED
+            - RESET_TOKEN_INVALID
+            - RESET_TOKEN_EXPIRED
             - CSRF_INVALID
             - FORBIDDEN
             - NOT_FOUND
@@ -887,6 +1021,31 @@ components:
           type: string
           maxLength: 128
           description: The `token` query parameter of the emailed /verify-email link
+    ForgotPasswordRequest:
+      type: object
+      required: [email]
+      properties:
+        email: { type: string, format: email, maxLength: 254 }
+    ResetPasswordRequest:
+      type: object
+      required: [token, newPassword]
+      properties:
+        token:
+          type: string
+          maxLength: 128
+          description: The `token` query parameter of the emailed /reset-password link
+        newPassword: { type: string, minLength: 8, maxLength: 128, format: password }
+    UpdateProfileRequest:
+      type: object
+      required: [displayName]
+      properties:
+        displayName: { type: string, minLength: 1, maxLength: 50 }
+    ChangePasswordRequest:
+      type: object
+      required: [currentPassword, newPassword]
+      properties:
+        currentPassword: { type: string, minLength: 1, maxLength: 128, format: password }
+        newPassword: { type: string, minLength: 8, maxLength: 128, format: password }
     LoginRequest:
       type: object
       required: [email, password]

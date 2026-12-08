@@ -35,7 +35,8 @@ Backend (`cd backend`):
 - `./mvnw test -Dtest=ClassName` for one test class
 
 Frontend (`cd frontend`):
-- `npm run dev`, `npm run lint`, `npx prettier --check .`, `npx tsc --noEmit`, `npm run build`
+- `npm run dev`, `npm run lint`, `npx prettier --check .`, `npx tsc --noEmit`, `npm test` (Vitest),
+  `npm run build`
 - `npm run gen:api` after ANY change to `docs/openapi.yaml`. CI fails if types are stale
 
 AI service (`cd ai-service`): `ruff check .`, `ruff format --check .`, `pytest`

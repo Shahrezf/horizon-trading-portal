@@ -1,5 +1,6 @@
 package com.group6.horizon.common;
 
+import java.time.Duration;
 import java.util.Map;
 import org.springframework.http.HttpStatus;
 
@@ -33,6 +34,21 @@ public class ApiException extends RuntimeException {
             HttpStatus.BAD_REQUEST, ErrorCode.VALIDATION_FAILED, "Some fields need attention.");
     e.fieldErrors = Map.of(field, message);
     return e;
+  }
+
+  /**
+   * A 429 RATE_LIMITED with a Retry-After of {@code wait}. The detail gets "Try again in N
+   * minutes." appended, so the user knows how long.
+   */
+  public static ApiException rateLimited(String detail, Duration wait) {
+    long seconds = Math.max(1, wait.toSeconds());
+    long minutes = Math.max(1, (seconds + 59) / 60);
+    String when = minutes == 1 ? "1 minute" : minutes + " minutes";
+    return new ApiException(
+        HttpStatus.TOO_MANY_REQUESTS,
+        ErrorCode.RATE_LIMITED,
+        detail + " Try again in " + when + ".",
+        seconds);
   }
 
   public Map<String, String> getFieldErrors() {
