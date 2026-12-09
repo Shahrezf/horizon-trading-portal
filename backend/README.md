@@ -10,9 +10,14 @@ the AI service directly.
 docker compose up -d db wiremock ai-service
 
 cd backend
+set -a; . ../.env; set +a  # Spring Boot doesn't read .env itself; JWT_SIGNING_KEY is required
 ./mvnw spring-boot:run      # Windows: mvnw spring-boot:run
 # then open http://localhost:8080/api/v1/health
 ```
+
+Most people don't need this: `docker compose up --build -d` from the repo root runs the backend
+with `.env` already loaded (see the root [README](../README.md)). Run it this way only to work on
+the backend with a debugger or quick restarts.
 
 Swagger UI: http://localhost:8080/swagger-ui.html (only when `API_DOCS_ENABLED=true`, as in the
 local Docker stack)

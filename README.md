@@ -43,36 +43,135 @@ infra/           Local-only helpers (WireMock stubs for CoinGecko)
 scripts/         Setup scripts and start-local.ps1 (boots the whole stack on Windows)
 ```
 
-## Prerequisites
+## Run it on your own machine
 
-- Docker Desktop
-- Node.js 22 (20+ works)
-- Java 21 (Temurin). Maven is not needed: the backend uses the Maven wrapper (`mvnw`)
-- Python 3.12
-- `pip install pre-commit` (for the git hooks)
+The whole system runs locally with Docker. You need about 10 minutes, most of it for the first
+build. Commands are shown for **PowerShell** (Windows) and **bash** (macOS, Linux or Git Bash).
 
-## Quick start
+### 1. Install
 
-```bash
-git clone <repo-url> && cd <repo>
-cp .env.example .env               # fill in keys later; defaults work locally
-pre-commit install                 # secret scan + formatters on every commit
+- [Git](https://git-scm.com/downloads)
+- [Docker Desktop](https://www.docker.com/products/docker-desktop/), running
+- [Node.js](https://nodejs.org/) 22 LTS (20.9 or newer works)
 
-docker compose up --build -d       # Postgres, backend :8080, AI service :8000, WireMock :8089, Mailpit :8025
+Java 21 and Python 3.12 are only needed to run the backend or AI service tests outside Docker
+(see [backend/README.md](backend/README.md) and [ai-service/README.md](ai-service/README.md)).
 
-cd frontend && npm install && npm run dev   # http://localhost:3000
+### 2. Get the code and create `.env`
+
+```powershell
+git clone https://github.com/Shahrezf/horizon-trading-portal.git
+cd horizon-trading-portal
+Copy-Item .env.example .env
 ```
 
-On Windows, `powershell -File scripts\start-local.ps1` does all of this and opens the browser.
+```bash
+git clone https://github.com/Shahrezf/horizon-trading-portal.git
+cd horizon-trading-portal
+cp .env.example .env
+```
 
-Register an account at http://localhost:3000/register. With `MAIL_PROVIDER=smtp` (the default in
-`.env.example`), the verification email lands in Mailpit at http://localhost:8025, not a real
-inbox. A demo account with 30 days of history and an admin account are optional: see
-[demo-account.md](docs/setup/demo-account.md) and [admin.md](docs/setup/admin.md).
+Open `.env` in a text editor and set **`JWT_SIGNING_KEY`**. The backend will not start without it.
+Generate a value with one of these and paste it after the `=`:
 
-Useful URLs: backend health http://localhost:8080/api/v1/health · Swagger
-http://localhost:8080/swagger-ui.html (local Docker stack only) · Mailpit http://localhost:8025 ·
-AI service docs http://localhost:8000/docs
+```powershell
+$b = New-Object byte[] 48; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); [Convert]::ToBase64String($b)
+```
+
+```bash
+openssl rand -base64 48
+```
+
+Everything else in `.env` has a working local default:
+
+| Setting | Default | Change it if |
+| --- | --- | --- |
+| `COINGECKO_BASE_URL`, `COINGECKO_API_KEY` | Live CoinGecko prices on the free public tier | Prices pause often: add a free Demo key from [coingecko.com/en/api](https://www.coingecko.com/en/api). To work offline, clear `COINGECKO_BASE_URL` and sample prices come from the local WireMock stub |
+| `MAIL_PROVIDER=smtp` | Emails go to Mailpit, a local inbox at http://localhost:8025 | Leave as is |
+| `UNIT_API_TOKEN`, `ALPACA_BROKER_KEY`, `ALPACA_BROKER_SECRET` | Empty | You want to link a bank and deposit (step 5). Without them, use the demo account (step 6) |
+
+Never commit `.env`. Only `.env.example` is tracked.
+
+### 3. Start the backend services
+
+```bash
+docker compose up --build -d
+```
+
+This starts Postgres, the Spring Boot backend (:8080), the AI service stub (:8000), Mailpit
+(:8025) and WireMock (:8089). The first build downloads dependencies and takes a few minutes. The
+backend is ready when http://localhost:8080/api/v1/health shows `"status":"UP"`
+(`docker compose logs -f backend` shows its progress).
+
+### 4. Start the website
+
+```bash
+cd frontend
+npm ci
+npm run dev
+```
+
+Open http://localhost:3000.
+
+**Windows shortcut:** steps 3 and 4 in one go, including starting Docker Desktop and opening the
+browser: `powershell -ExecutionPolicy Bypass -File scripts\start-local.ps1`
+
+### 5. Use it
+
+1. Click **Start practicing** and create an account (any email works locally, for example
+   `you@example.test`).
+2. Open Mailpit at http://localhost:8025, open "Confirm your email for Horizon" and click
+   **Verify my email**.
+3. **Link your practice bank.** This needs free sandbox keys in `.env`:
+   - Unit: an organisation API token from the Unit sandbox dashboard (`app.s.unit.sh`) as
+     `UNIT_API_TOKEN`.
+   - Alpaca: a Broker API sandbox key and secret (`broker-app.sandbox.alpaca.markets`) as
+     `ALPACA_BROKER_KEY` and `ALPACA_BROKER_SECRET`.
+
+   After editing `.env`, restart the backend: `docker compose up -d backend`. Linking can take a
+   minute or two.
+4. Add practice money, follow the guided tour, then open **Markets**, pick a coin and make a trade.
+
+### 6. No sandbox keys? Use the demo account
+
+The demo account comes with practice cash and 30 days of trades, so you can try trading, the
+portfolio and the charts without Unit or Alpaca. Add these to `.env` (choose your own password),
+then restart the backend with `docker compose up -d backend`:
+
+```
+DEMO_SEED_ENABLED=true
+DEMO_EMAIL=demo@horizon.test
+DEMO_PASSWORD=choose-a-password
+```
+
+Sign in with that email and password at http://localhost:3000/login. Details:
+[docs/setup/demo-account.md](docs/setup/demo-account.md). To see the admin page, put a registered
+account's email in `ADMIN_EMAILS` and restart the backend ([docs/setup/admin.md](docs/setup/admin.md)).
+
+### 7. Stop
+
+Press Ctrl+C in the website window, then run `docker compose down`. Your data is kept. Add `-v`
+(`docker compose down -v`) only if you want to wipe the local database.
+
+### Troubleshooting
+
+| Problem | Fix |
+| --- | --- |
+| Backend keeps restarting or health never shows UP | `JWT_SIGNING_KEY` is empty in `.env`. Set it, then `docker compose up -d backend` |
+| "Port is already allocated" | Something else uses 3000, 5432, 8080, 8000, 8025 or 8089. Stop it, or stop an older Horizon with `docker compose down` |
+| Linking the bank fails | The Unit or Alpaca keys are missing or wrong. Check `docker compose logs backend`, or use the demo account |
+| "Prices are paused" | CoinGecko rate-limited the free tier. Wait two minutes, or add a Demo API key |
+| No verification email | Check Mailpit (http://localhost:8025), not your real inbox |
+| `npm ci` fails on Windows with EPERM | Another dev server holds files open. Close it and run `npm ci` again |
+
+Useful URLs: backend health http://localhost:8080/api/v1/health · API docs (Swagger)
+http://localhost:8080/swagger-ui.html · Mailpit http://localhost:8025 · AI service docs
+http://localhost:8000/docs
+
+### For contributors
+
+Install the git hooks once (secret scan and formatters on every commit): `pip install pre-commit`,
+then `pre-commit install`. Tests and checks for each part are in its own README.
 
 ## Scope and status
 
