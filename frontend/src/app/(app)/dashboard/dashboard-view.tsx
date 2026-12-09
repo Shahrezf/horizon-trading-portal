@@ -67,13 +67,16 @@ export function DashboardView() {
   const market = useMarketAssets();
   const assets = market.data?.assets;
   const firstName = user.displayName.split(" ")[0];
+  // A brand-new user (tour not seen yet) is welcomed, not welcomed back (T21). Fixed
+  // for this visit, so finishing the tour does not change the heading under them.
+  const [firstVisit] = useState(() => !user.tourSeen);
   // Cash from the wallet ledger plus coins at current prices (FR-04)
   const portfolio = usePortfolio();
 
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
-        title={`Welcome back, ${firstName}`}
+        title={`${firstVisit ? "Welcome" : "Welcome back"}, ${firstName}`}
         description={today.format(new Date())}
       >
         {market.data && <FreshnessBadge freshness={market.data.freshness} />}

@@ -15,6 +15,7 @@
  * - A non-JSON response becomes a friendly error.
  */
 import type { components } from "./schema";
+import { changesData, notifyDataChanged } from "./data-changed";
 
 export type ErrorCode = components["schemas"]["ProblemDetail"]["code"];
 export type CurrentUser = components["schemas"]["CurrentUser"];
@@ -234,8 +235,13 @@ export async function apiFetch<T>(
     throw new ApiError(401, "Please log in to continue.", "UNAUTHENTICATED");
   }
 
+  const changed = res.ok && changesData(method, path);
+
   // No body: 204, or 202 Accepted (forgot password answers 202 with nothing to say)
-  if (res.status === 204 || res.status === 202) return undefined as T;
+  if (res.status === 204 || res.status === 202) {
+    if (changed) notifyDataChanged();
+    return undefined as T;
+  }
 
   // Errors arrive as RFC 7807 application/problem+json.
   const contentType = res.headers.get("content-type") ?? "";
@@ -252,6 +258,7 @@ export async function apiFetch<T>(
       body?.fieldErrors,
     );
   }
+  if (changed) notifyDataChanged();
   return body as T;
 }
 

@@ -57,6 +57,9 @@ export function GuidedTour() {
         overlayOpacity: 0.55,
         smoothScroll: true,
         onPopoverRender: (popover, { state }) => {
+          // Nothing to go back to on the first step. The popover is reused, so reset it on the others
+          popover.previousButton.style.display =
+            state.activeIndex === 0 ? "none" : "";
           // A visible Skip on every step but the last, as well as the close button
           if (state.activeIndex === steps.length - 1) return;
           const skip = document.createElement("button");

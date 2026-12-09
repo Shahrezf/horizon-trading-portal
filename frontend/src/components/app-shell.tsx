@@ -11,6 +11,13 @@ import { UserMenu } from "./user-menu";
 export function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex min-h-screen">
+      {/* Keyboard users jump past the sidebar to the page (T21, NFR-07) */}
+      <a
+        href="#main"
+        className="sr-only z-50 rounded-md bg-primary text-sm font-medium text-primary-foreground focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:px-4 focus:py-2"
+      >
+        Skip to main content
+      </a>
       <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-r bg-sidebar text-sidebar-foreground md:flex">
         <div className="flex h-16 items-center gap-2 border-b px-5">
           <Link href="/dashboard" aria-label="Horizon dashboard">
@@ -57,7 +64,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <UserMenu />
             </div>
           </div>
-          <main className="min-w-0">{children}</main>
+          <main id="main" tabIndex={-1} className="min-w-0 outline-none">
+            {children}
+          </main>
           <GuidedTour />
         </div>
       </div>

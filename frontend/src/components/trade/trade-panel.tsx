@@ -181,7 +181,7 @@ export function TradePanel({
             aria-label={`Trade ${symbol ?? ""}`}
           >
             <Field data-invalid={!!fieldError}>
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <FieldLabel htmlFor="trade-value">
                   {unit === "USD"
                     ? side === "BUY"
