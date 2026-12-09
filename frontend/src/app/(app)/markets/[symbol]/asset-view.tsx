@@ -1,9 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { ArrowLeftIcon, SearchXIcon } from "lucide-react";
 import { ChangePill, trendColor } from "@/components/market/change-pill";
+import { CandleChart } from "@/components/market/candle-chart";
 import { CoinIcon } from "@/components/market/coin-icon";
 import { FreshnessBadge } from "@/components/market/freshness-badge";
 import { LoadError } from "@/components/market/load-error";
@@ -51,6 +52,8 @@ export function AssetView({ symbol }: { symbol: string }) {
   const [range, setRange] = useState<ChartRange>("live");
   const live = range === "live";
   const asset = useAsset(symbol);
+  const [chartStyle, setChartStyle] = useChartStyle();
+  const candles = chartStyle === "candles";
   const ohlc = useOhlc(live ? null : symbol, live ? 1 : range);
   const series = useSeries(live ? symbol : null);
   const livePoints = useLivePoints(symbol, series.data?.points, asset.data);
@@ -97,54 +100,63 @@ export function AssetView({ symbol }: { symbol: string }) {
       {/* A fixed-width trade column, so the panel never gets cramped beside the chart (T21) */}
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] xl:grid-cols-[minmax(0,1fr)_22rem]">
         <Card className="min-w-0">
-          <CardHeader className="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <CardDescription className="flex items-center gap-1.5">
-                Price · {rangeLabel}
-                {live && !paused && (
-                  <span className="relative flex size-2" aria-hidden>
-                    <span className="absolute inline-flex size-full animate-ping rounded-full bg-gain opacity-60 motion-reduce:hidden" />
-                    <span className="relative inline-flex size-2 rounded-full bg-gain" />
-                  </span>
-                )}
-                {live && paused && <span>(paused, prices are stale)</span>}
-              </CardDescription>
-              <div className="mt-1 flex items-baseline gap-2">
-                {change !== null ? (
-                  <span
-                    className={cn(
-                      "figure text-lg font-semibold",
-                      trendColor(change),
+          <ChartStyleToggle value={chartStyle} onChange={setChartStyle} />
+          {candles ? (
+            <CardContent>
+              <CandleChart key={symbol} symbol={symbol} />
+            </CardContent>
+          ) : (
+            <>
+              <CardHeader className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <CardDescription className="flex items-center gap-1.5">
+                    Price · {rangeLabel}
+                    {live && !paused && (
+                      <span className="relative flex size-2" aria-hidden>
+                        <span className="absolute inline-flex size-full animate-ping rounded-full bg-gain opacity-60 motion-reduce:hidden" />
+                        <span className="relative inline-flex size-2 rounded-full bg-gain" />
+                      </span>
                     )}
-                  >
-                    {formatPercent(change)}
-                  </span>
+                    {live && paused && <span>(paused, prices are stale)</span>}
+                  </CardDescription>
+                  <div className="mt-1 flex items-baseline gap-2">
+                    {change !== null ? (
+                      <span
+                        className={cn(
+                          "figure text-lg font-semibold",
+                          trendColor(change),
+                        )}
+                      >
+                        {formatPercent(change)}
+                      </span>
+                    ) : (
+                      <Skeleton className="h-6 w-16" />
+                    )}
+                    <span className="text-xs text-muted-foreground">
+                      {live ? "over the last 24 hours" : "over this range"}
+                    </span>
+                  </div>
+                </div>
+                <RangeSwitcher value={range} onChange={setRange} withLive />
+              </CardHeader>
+              <CardContent>
+                {chart.error && !chart.data ? (
+                  <LoadError
+                    error={chart.error}
+                    onRetry={chart.reload}
+                    what="the chart"
+                  />
                 ) : (
-                  <Skeleton className="h-6 w-16" />
+                  <PriceChart
+                    key={`${symbol}-${range}`}
+                    points={points}
+                    loading={chart.loading}
+                    live={live}
+                  />
                 )}
-                <span className="text-xs text-muted-foreground">
-                  {live ? "over the last 24 hours" : "over this range"}
-                </span>
-              </div>
-            </div>
-            <RangeSwitcher value={range} onChange={setRange} withLive />
-          </CardHeader>
-          <CardContent>
-            {chart.error && !chart.data ? (
-              <LoadError
-                error={chart.error}
-                onRetry={chart.reload}
-                what="the chart"
-              />
-            ) : (
-              <PriceChart
-                key={`${symbol}-${range}`}
-                points={points}
-                loading={chart.loading}
-                live={live}
-              />
-            )}
-          </CardContent>
+              </CardContent>
+            </>
+          )}
         </Card>
 
         <div className="flex flex-col gap-4">
@@ -153,6 +165,65 @@ export function AssetView({ symbol }: { symbol: string }) {
           <StatsCard asset={a} />
         </div>
       </div>
+    </div>
+  );
+}
+
+type ChartStyle = "line" | "candles";
+const CHART_STYLE_KEY = "hz-chart-style";
+const chartStyleListeners = new Set<() => void>();
+
+/** The chart the user last picked (F11 mockup). A display preference, kept in this browser. */
+function useChartStyle(): [ChartStyle, (style: ChartStyle) => void] {
+  const style = useSyncExternalStore(
+    (onChange) => {
+      chartStyleListeners.add(onChange);
+      return () => chartStyleListeners.delete(onChange);
+    },
+    () =>
+      localStorage.getItem(CHART_STYLE_KEY) === "candles" ? "candles" : "line",
+    () => "line" as const,
+  );
+  const set = (next: ChartStyle) => {
+    localStorage.setItem(CHART_STYLE_KEY, next);
+    chartStyleListeners.forEach((l) => l());
+  };
+  return [style, set];
+}
+
+function ChartStyleToggle({
+  value,
+  onChange,
+}: {
+  value: ChartStyle;
+  onChange: (style: ChartStyle) => void;
+}) {
+  return (
+    <div className="flex items-center justify-between gap-2 px-6">
+      <div
+        role="group"
+        aria-label="Chart style"
+        className="inline-flex rounded-md border p-0.5"
+      >
+        {(
+          [
+            ["line", "Line"],
+            ["candles", "Candles"],
+          ] as const
+        ).map(([style, label]) => (
+          <Button
+            key={style}
+            size="sm"
+            variant={value === style ? "secondary" : "ghost"}
+            aria-pressed={value === style}
+            className="h-7"
+            onClick={() => onChange(style)}
+          >
+            {label}
+          </Button>
+        ))}
+      </div>
+      {value === "candles" && <Badge variant="outline">Preview</Badge>}
     </div>
   );
 }
