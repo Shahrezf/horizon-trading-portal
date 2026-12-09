@@ -14,7 +14,8 @@ cd backend
 # then open http://localhost:8080/api/v1/health
 ```
 
-Swagger UI: http://localhost:8080/swagger-ui.html
+Swagger UI: http://localhost:8080/swagger-ui.html (only when `API_DOCS_ENABLED=true`, as in the
+local Docker stack)
 
 ## Test and format
 
@@ -31,13 +32,20 @@ Windows. The first run downloads Maven 3.9.11 automatically. Only Java 21 is req
 ## Structure
 
 Feature packages under `com.group6.horizon`: `auth`, `bank`, `wallet`, `market`,
-`trade`, `portfolio`, `audit`. Each splits into `controller`, `service`,
-`repository`, `dto`. Controllers hold no business logic; trade rules live in
-`TradeService` so they can be unit tested without HTTP.
+`trade`, `portfolio`, `watchlist`, `audit`, `admin`, `demo` and `mail`, plus `config` and
+`common`. Inside a feature: `XController`, `XService`, `XRepository`, `dto/` (records) and
+entities. Controllers hold no business logic; trade rules live in `TradeService` and
+`ConversionService` so they can be unit tested without HTTP.
 
-`config/SecurityConfig` is the deny-by-default baseline. Public endpoints:
-`GET /api/v1/health`, `GET /api/v1/auth/csrf`, `POST /api/v1/auth/register`,
-`POST /api/v1/auth/login`, actuator health and API docs. Everything else returns 401.
+`config/SecurityConfig` is deny-by-default and stateless. Public endpoints: health, CSRF,
+register, login, refresh, logout, verify email, forgot and reset password, actuator health and
+(locally) API docs. `/api/v1/admin/**` needs the ADMIN role. Everything else needs a session.
+`EndpointSecurityIntegrationTest` checks every endpoint against these rules and fails if a new
+endpoint is not listed there (T20).
+
+Money: the wallet is an append-only ledger (`ledger_entries`). Trades fill at live CoinGecko
+prices against it; Unit and Alpaca are sandboxes for the bank link and deposits only. See the
+"Funding design" and "Trading design" sections in `docs/Horizon_Demo_Roadmap.md`.
 
 Money and quantities: `BigDecimal` in Java, `NUMERIC` in Postgres. Never `double`.
 

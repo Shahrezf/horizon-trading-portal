@@ -9,8 +9,8 @@ crypto at live prices with an order review and a receipt, and follow their holdi
 loss, allocation and value history on the dashboard and the Portfolio page. T18 checked that
 loop end to end on the live site. Feedback round 1 (F1 to F8), the watchlist (FR-09, #124), the
 admin page (FR-12, #125) and the demo account (#123) are merged. T19 ran all 43 test cases on
-Dec 7 with no failures (#127, #128). Feedback round 2 (G1 to G10) and T20 are merged. Now: T21,
-then T17 and T22.
+Dec 7 with no failures (#127, #128). Feedback round 2 (G1 to G10), T20 and T21 are merged. T17 was
+dropped (Dec 8). Now: T22 documentation.
 
 ## Where every task stands
 
@@ -32,12 +32,12 @@ then T17 and T22.
 | T14 | Trade UI: order review and receipt | Done (#90) |
 | T15 | Portfolio dashboard | Done (#92): portfolio API, 30-day value history, dashboard and Portfolio page |
 | T16 | Audit logging | Done: auth, CSRF, forbidden (#95), email verification, bank link, deposit and trade events (#89) |
-| T17 | Spring Boot to FastAPI contract stub | Not started |
+| T17 | Spring Boot to FastAPI contract stub | Dropped for v1 (Dec 8): the advisor is v2. The FastAPI stub and `docs/contracts/advisor-v1.schema.json` stay for v2 |
 | T18 | End-to-end integration on the deployed stack | Done (Dec 7). See "T18 results" below |
-| T19 | Run v1 test cases, update traceability | In review (Dec 7). `docs/testing/test-report.md`: TC001 to TC043 run; 38 Pass, 4 Not in v1 (AI advisor), TC030 in T21; one minor defect (#126) |
+| T19 | Run v1 test cases, update traceability | Done (#127, #128). `docs/testing/test-report.md`: 43 cases, 39 Pass, 4 Not in v1 (AI advisor) |
 | T20 | Security and concurrency test pass | Done (#140): `docs/testing/security-review.md` |
-| T21 | Usability check | In review: `docs/testing/usability-review.md`; TC030 still needs a real first-time user |
-| T22 | Documentation | Ongoing |
+| T21 | Usability check | Done (#141): `docs/testing/usability-review.md`; TC030 passed with real first-time users |
+| T22 | Documentation | In review: READMEs and test report brought up to date. The final report is written outside the repo |
 
 ## Funding design (T11, decided Dec 7)
 
@@ -100,10 +100,12 @@ then T17 and T22.
 3. **T20 security and concurrency pass:** done (#140). Every endpoint is checked for session,
    CSRF and role (`EndpointSecurityIntegrationTest`), and cross-user access and races were
    reviewed. No fixes were needed; findings and open risks in `docs/testing/security-review.md`.
-4. **T21 usability check, now:** walkthrough, 7 fixes and an accessibility pass in
-   `docs/testing/usability-review.md`. TC030 itself needs a session with a real first-time user
-   (script in section 4 of that doc).
-5. **T17 FastAPI contract stub** (for v2) and **T22 documentation** (READMEs, test report).
+4. **T21 usability check:** done (#141). Walkthrough, 7 fixes and an accessibility pass in
+   `docs/testing/usability-review.md`. TC030 passed with several real first-time users.
+5. **T17 FastAPI contract stub:** dropped for v1 (Dec 8); it only matters once the v2 advisor is
+   built.
+6. **T22 documentation, now:** READMEs and the test report are current. The final report is
+   being written outside the repo.
 
 ## Known gaps
 
@@ -112,8 +114,11 @@ then T17 and T22.
   chart can still show mock candles during a CoinGecko outage.
 - The landing page keeps its "Sample data" portfolio preview on purpose. It is marketing, not a
   user's data. Every signed-in page now shows real data.
-- The frontend has Vitest unit tests for amounts, chart zoom, conversion and trade history (38
-  tests); the screens themselves are checked by hand (T19).
+- The frontend has Vitest unit tests for the logic (amounts, currency, chart zoom, conversion,
+  tour steps, data refresh and more: 75 tests). The screens themselves are checked by hand
+  (T19, T21); there are no end-to-end browser tests.
+- No Content-Security-Policy header yet, and the deposit lock is in memory, so one backend
+  instance only (see `docs/testing/security-review.md`).
 - A new account's performance chart starts the day after it is funded (one point per day, in
   the user's time zone).
 - Locally, set `MAIL_PROVIDER=smtp` in `.env` so test sign-ups go to Mailpit

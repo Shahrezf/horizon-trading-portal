@@ -9,25 +9,24 @@ this folder onto its classpath and applies pending migrations on startup.
 - File names: `V<number>__<what>.sql`, e.g. `V2__core_schema.sql`, `V3__price_snapshots.sql`.
 - Never edit a migration that has been merged to `main`. Fix forward with a new one.
 - Tables and columns are `snake_case` and match the ERD (Figure 4), e.g. `holdings.asset_symbol`.
-- Money and quantities use `NUMERIC(20,8)` (crypto quantity) / `NUMERIC(18,2)` (cash). Never `float`.
+- Money is `NUMERIC(18,2)`; prices and coin quantities are `NUMERIC` with 8 decimal places. Never `float`.
 - Timestamps are `TIMESTAMPTZ`.
-- Any PR with a migration needs two approvals (Dev + Dmytro).
 
-## Planned for v1 (task T3, owner Dmytro)
+## Migrations on `main`
 
-Columns marked **(contract)** are required by `docs/openapi.yaml`.
+| Migration | Adds                                                                                                  |
+| --------- | ----------------------------------------------------------------------------------------------------- |
+| V1        | Baseline (empty)                                                                                      |
+| V2        | `users`, `refresh_sessions` (refresh token hashes and families, NFR-03), `audit_log` (NFR-09)         |
+| V3        | Email verification: `users.email_verified_at`, `email_verification_tokens`                            |
+| V4        | `bank_accounts` (Unit), `brokerage_accounts` (Alpaca), `deposits`                                     |
+| V5        | `ledger_entries`: the wallet. Append-only; cash is the sum of a user's entries                        |
+| V6        | `trades` and `holdings` (quantity and average cost per coin)                                          |
+| V7        | `price_snapshots`: last good CoinGecko prices, the fallback when rate limited (NFR-05)                |
+| V8        | `password_reset_tokens` (forgot password, F4)                                                         |
+| V9        | `conversions` (coin to coin, F8); `trades.conversion_id` and `fee`                                    |
+| V10       | `watchlist_items` (FR-09)                                                                             |
+| V11       | `users.display_currency` (USD or CAD) and the `fx_rate` used on trades, conversions and deposits (G9) |
+| V12       | `users.tour_seen_at` (guided tour, G10)                                                               |
 
-| Table              | Notes                                                                                                                         |
-| ------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
-| `users`            | email unique, BCrypt hash, `display_name` **(contract)**, role (`TRADER`/`ADMIN`)                                             |
-| `refresh_sessions` | token **hash**, `replaced_by`, `revoked_at`, expiry (NFR-03)                                                                  |
-| `bank_accounts`    | one per user: Unit customer and account id, routing number, account `mask` (last 4 only) **(contract)**, status              |
-| `brokerage_accounts` | one per user: Alpaca account id, ACH relationship id, status, `crypto_status`                                               |
-| `portfolios`       | one per user, `cash_balance`                                                                                                  |
-| `deposits`         | wallet funding: `bank_account_id`, `amount`, `idempotency_key` **unique**, Unit payment and Alpaca transfer ids, status **(contract)**                            |
-| `holdings`         | `portfolio_id` + `asset_symbol` unique, `quantity`, `average_cost` **(contract)**                                             |
-| `trades`           | side, quantity, price, total, `idempotency_key` **unique**, request hash to detect key reuse (FR-06, TC025)                   |
-| `audit_log`        | trades and security events (NFR-09)                                                                                           |
-| `price_snapshots`  | last good CoinGecko prices, fallback when rate limited (NFR-05, TC026). Not in the report's ERD; added by the tech stack plan |
-
-Version 2 adds `watchlist_items` and `ai_advisor_logs`.
+The AI advisor's tables (`ai_advisor_logs`) come with version 2.

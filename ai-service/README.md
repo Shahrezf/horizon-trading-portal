@@ -1,8 +1,9 @@
 # ai-service (FastAPI, Python 3.12)
 
-Version 1 is a **contract stub** (task T17): `POST /v1/explain` returns a valid
-`AdvisorResponse` with `source: "stub"` so the backend can integrate early.
-Version 2 adds indicator maths (pandas) and the fallback chain.
+Version 1 is a **contract stub**: `POST /v1/explain` returns a valid `AdvisorResponse`
+with `source: "stub"`. The backend does not call it yet: the backend client (T17) was
+dropped for v1 on Dec 8 and comes with the advisor in version 2, together with the
+indicator maths (pandas) and the fallback chain below.
 
 ## Run and test
 
