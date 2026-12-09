@@ -14,10 +14,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.group6.horizon.TestAuthKey;
 import com.group6.horizon.TestcontainersConfiguration;
+import com.group6.horizon.Together;
 import com.group6.horizon.audit.AuditEvent;
 import com.group6.horizon.audit.AuditLogRepository;
 import com.group6.horizon.auth.CookieService;
 import com.group6.horizon.common.ApiException;
+import com.group6.horizon.common.ErrorCode;
 import com.group6.horizon.mail.RecordingEmailSender;
 import com.group6.horizon.market.MarketService;
 import com.group6.horizon.market.TrackedAsset;
@@ -371,6 +373,38 @@ class ConversionIntegrationTest {
   }
 
   // ---------------------------------------------------------------- reading
+
+  @Test
+  void sellsAndConversionsOfOneCoinAtOnceNeverUseMoreThanIsHeld() throws Exception {
+    // T20: the trade engine and the conversion engine lock the same holding row, so 12
+    // orders for 1 SOL each against 10 SOL held let exactly 10 through
+    List<Callable<Object>> calls = new ArrayList<>();
+    for (int i = 0; i < 6; i++) {
+      calls.add(
+          () ->
+              tradeService.execute(
+                  userId,
+                  UUID.randomUUID(),
+                  new TradeRequest("SOL", Side.SELL, BigDecimal.ONE, null),
+                  null));
+      calls.add(
+          () ->
+              conversionService.execute(
+                  userId, UUID.randomUUID(), request("SOL", "ETH", "1"), null));
+    }
+    List<Object> results = Together.run(calls);
+
+    assertThat(results).filteredOn(r -> !(r instanceof Exception)).hasSize(10);
+    assertThat(results)
+        .filteredOn(r -> r instanceof Exception)
+        .hasSize(2)
+        .allSatisfy(
+            r ->
+                assertThat(((ApiException) r).getCode())
+                    .isEqualTo(ErrorCode.INSUFFICIENT_HOLDINGS));
+    assertThat(held("SOL")).isEqualByComparingTo("0");
+    assertThat(cash()).isGreaterThanOrEqualTo(BigDecimal.ZERO);
+  }
 
   @Test
   void receiptsBelongToTheirOwnerAndHistoryShowsBothLegs() throws Exception {
