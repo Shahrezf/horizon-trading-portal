@@ -19,6 +19,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.group6.horizon.TestAuthKey;
 import com.group6.horizon.TestcontainersConfiguration;
+import com.group6.horizon.Together;
 import com.group6.horizon.audit.AuditEvent;
 import com.group6.horizon.audit.AuditLogRepository;
 import com.group6.horizon.auth.CookieService;
@@ -355,6 +356,25 @@ class BankingIntegrationTest {
     fund(user, key, accountId, "690.00")
         .andExpect(status().isConflict())
         .andExpect(jsonPath("$.code").value("IDEMPOTENCY_KEY_REUSED"));
+  }
+
+  @Test
+  void theSameDepositKeySentTwiceAtOnceMovesMoneyOnce() throws Exception {
+    // T20: a double-clicked "Add funds" from two tabs. The per-user lock and the unique key
+    // let one deposit through; the others replay it
+    Cookie user = signUp("ada@example.com");
+    String accountId = link(user);
+    UUID key = UUID.randomUUID();
+    List<Object> statuses =
+        Together.times(
+            5, () -> fund(user, key, accountId, "500.00").andReturn().getResponse().getStatus());
+
+    assertThat(statuses).containsOnly(201, 200);
+    assertThat(statuses).filteredOn(s -> s.equals(201)).hasSize(1);
+    verify(unit, times(1)).sendAch(any(), any(), any(), eq(key));
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM deposits", Integer.class)).isEqualTo(1);
+    mvc.perform(get("/api/v1/wallet").cookie(user))
+        .andExpect(jsonPath("$.cashBalance").value("500.00"));
   }
 
   @Test

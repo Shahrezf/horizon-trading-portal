@@ -12,6 +12,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.group6.horizon.TestAuthKey;
 import com.group6.horizon.TestcontainersConfiguration;
+import com.group6.horizon.Together;
 import com.group6.horizon.auth.CookieService;
 import com.group6.horizon.mail.RecordingEmailSender;
 import com.group6.horizon.market.MarketService;
@@ -115,6 +116,22 @@ class WatchlistIntegrationTest {
         .andExpect(status().isNotFound())
         .andExpect(jsonPath("$.code").value("UNKNOWN_ASSET"));
     mvc.perform(get("/api/v1/watchlist").cookie(user)).andExpect(jsonPath("$.symbols").isEmpty());
+  }
+
+  @Test
+  void addingTheSameCoinAtOnceKeepsOneRow() throws Exception {
+    List<Object> statuses =
+        Together.times(
+            5,
+            () ->
+                mvc.perform(put("/api/v1/watchlist/BTC").with(csrf()).cookie(user))
+                    .andReturn()
+                    .getResponse()
+                    .getStatus());
+
+    assertThat(statuses).containsOnly(200);
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM watchlist_items", Integer.class))
+        .isEqualTo(1);
   }
 
   @Test

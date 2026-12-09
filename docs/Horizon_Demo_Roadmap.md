@@ -9,8 +9,8 @@ crypto at live prices with an order review and a receipt, and follow their holdi
 loss, allocation and value history on the dashboard and the Portfolio page. T18 checked that
 loop end to end on the live site. Feedback round 1 (F1 to F8), the watchlist (FR-09, #124), the
 admin page (FR-12, #125) and the demo account (#123) are merged. T19 ran all 43 test cases on
-Dec 7 with no failures (#127, #128). Now: feedback round 2 (G1 to G10), then T20, T21, T17 and
-T22.
+Dec 7 with no failures (#127, #128). Feedback round 2 (G1 to G10) is merged. Now: T20, then T21,
+T17 and T22.
 
 ## Where every task stands
 
@@ -35,7 +35,7 @@ T22.
 | T17 | Spring Boot to FastAPI contract stub | Not started |
 | T18 | End-to-end integration on the deployed stack | Done (Dec 7). See "T18 results" below |
 | T19 | Run v1 test cases, update traceability | In review (Dec 7). `docs/testing/test-report.md`: TC001 to TC043 run; 38 Pass, 4 Not in v1 (AI advisor), TC030 in T21; one minor defect (#126) |
-| T20 | Security and concurrency test pass | Partial: auth tests TC001 to TC006 |
+| T20 | Security and concurrency test pass | In review: `docs/testing/security-review.md` |
 | T21 | Usability check | Not started |
 | T22 | Documentation | Ongoing |
 
@@ -90,15 +90,16 @@ T22.
 
 0. **Feedback round 1 (F1 to F8):** done and merged, F8 coin conversion included.
    #113 (transaction history) and #114 (realized P&L) are left for later.
-1. **Feedback round 2 (G1 to G10), now:** order approved Dec 8 in
+1. **Feedback round 2 (G1 to G10):** done. order approved Dec 8 in
    `docs/plans/feedback-round-2.md`: G1 landing page and favicon, G2 dashboard wording and the
    price-freshness indicator, G3 account menu and sidebar, G4 admin IP blur, G5 + G6 chart zoom
    and Portfolio ranges, G7 holdings table, G8 light and dark theme, G9 CAD display (V11), G10
    guided tour (V12). The AI advisor (R2-18) and the R2-17 ideas are for later.
-   G1 to G9 are merged; G10 (guided tour) is in review. That finishes round 2.
+   All ten are merged (#131 to #139).
 2. **T19 test cases and traceability:** done (#127; #126 fixed in #128).
-3. **T20 security and concurrency pass:** CSRF, session and IDOR checks on every endpoint;
-   concurrent-order tests already exist for the trade engine.
+3. **T20 security and concurrency pass, now:** every endpoint checked for session, CSRF and role
+   (`EndpointSecurityIntegrationTest`), cross-user access and races reviewed. No fixes were
+   needed; findings and open risks in `docs/testing/security-review.md`.
 4. **T21 usability check:** a first-time user goes from sign-up to a first trade without help.
 5. **T17 FastAPI contract stub** (for v2) and **T22 documentation** (READMEs, test report).
 

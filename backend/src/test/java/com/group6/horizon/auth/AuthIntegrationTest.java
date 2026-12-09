@@ -11,6 +11,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.group6.horizon.TestAuthKey;
 import com.group6.horizon.TestcontainersConfiguration;
+import com.group6.horizon.Together;
 import com.group6.horizon.audit.AuditEvent;
 import com.group6.horizon.audit.AuditLogRepository;
 import com.group6.horizon.mail.RecordingEmailSender;
@@ -267,6 +268,49 @@ class AuthIntegrationTest {
     // The newer token died with its family
     mvc.perform(post("/api/v1/auth/refresh").with(csrf()).cookie(second))
         .andExpect(status().isUnauthorized());
+  }
+
+  @Test
+  void theSameRefreshTokenSentFromTwoPlacesAtOnceRotatesOnce() throws Exception {
+    // T20: a stolen refresh token raced against the real one. The row lock lets one rotation
+    // through; every other call sees a used token, so the family is revoked (TC005)
+    Cookie token = refreshCookie(register("ada@example.com"));
+    List<Object> statuses =
+        Together.times(
+            5,
+            () ->
+                mvc.perform(post("/api/v1/auth/refresh").with(csrf()).cookie(token))
+                    .andReturn()
+                    .getResponse()
+                    .getStatus());
+
+    assertThat(statuses).filteredOn(s -> s.equals(204)).hasSizeLessThanOrEqualTo(1);
+    assertThat(statuses).filteredOn(s -> s.equals(401)).hasSizeGreaterThanOrEqualTo(4);
+    List<RefreshSession> family = sessions.findByFamilyId(storedSession(token).getFamilyId());
+    assertThat(family).allSatisfy(s -> assertThat(s.getRevokedAt()).isNotNull());
+  }
+
+  @Test
+  void registeringTheSameEmailAtOnceMakesOneAccount() throws Exception {
+    List<Object> statuses =
+        Together.times(
+            5,
+            () ->
+                mvc.perform(
+                        post("/api/v1/auth/register")
+                            .with(csrf())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(registerJson("race@example.com", PASSWORD, "Ada")))
+                    .andReturn()
+                    .getResponse()
+                    .getStatus());
+
+    assertThat(statuses).containsOnly(201, 409);
+    assertThat(statuses).filteredOn(s -> s.equals(201)).hasSize(1);
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT count(*) FROM users WHERE email = 'race@example.com'", Integer.class))
+        .isEqualTo(1);
   }
 
   @Test
