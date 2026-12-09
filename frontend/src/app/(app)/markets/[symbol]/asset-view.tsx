@@ -94,8 +94,9 @@ export function AssetView({ symbol }: { symbol: string }) {
         <AssetHeader asset={a} symbol={symbol} />
       )}
 
-      <div className="grid gap-4 lg:grid-cols-3">
-        <Card className="lg:col-span-2">
+      {/* A fixed-width trade column, so the panel never gets cramped beside the chart (T21) */}
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] xl:grid-cols-[minmax(0,1fr)_22rem]">
+        <Card className="min-w-0">
           <CardHeader className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <CardDescription className="flex items-center gap-1.5">

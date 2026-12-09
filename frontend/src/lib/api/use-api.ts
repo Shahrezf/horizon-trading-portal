@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError } from "./client";
+import { subscribeDataChanged } from "./data-changed";
 
 export type ApiState<T> = {
   data: T | undefined;
@@ -13,8 +14,9 @@ export type ApiState<T> = {
 
 /**
  * GET a backend path through client.ts and keep the result. With `refreshMs` it polls
- * while the tab is visible. Pass `null` to skip the request. The backend caches market
- * data for every user, so polling does not reach CoinGecko more often.
+ * while the tab is visible. It also reloads after any successful write (data-changed.ts).
+ * Pass `null` to skip the request. The backend caches market data for every user, so
+ * polling does not reach CoinGecko more often.
  */
 export function useApi<T>(
   path: string | null,
@@ -62,6 +64,12 @@ export function useApi<T>(
     }, refreshMs);
     return () => window.clearInterval(id);
   }, [refreshMs, path]);
+
+  // A trade, deposit or other change elsewhere on the page reloads this too (T21)
+  useEffect(() => {
+    if (!path) return;
+    return subscribeDataChanged(() => setTick((t) => t + 1));
+  }, [path]);
 
   const reload = useCallback(() => setTick((t) => t + 1), []);
 

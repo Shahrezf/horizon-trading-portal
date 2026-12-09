@@ -9,8 +9,8 @@ crypto at live prices with an order review and a receipt, and follow their holdi
 loss, allocation and value history on the dashboard and the Portfolio page. T18 checked that
 loop end to end on the live site. Feedback round 1 (F1 to F8), the watchlist (FR-09, #124), the
 admin page (FR-12, #125) and the demo account (#123) are merged. T19 ran all 43 test cases on
-Dec 7 with no failures (#127, #128). Feedback round 2 (G1 to G10) is merged. Now: T20, then T21,
-T17 and T22.
+Dec 7 with no failures (#127, #128). Feedback round 2 (G1 to G10) and T20 are merged. Now: T21,
+then T17 and T22.
 
 ## Where every task stands
 
@@ -35,8 +35,8 @@ T17 and T22.
 | T17 | Spring Boot to FastAPI contract stub | Not started |
 | T18 | End-to-end integration on the deployed stack | Done (Dec 7). See "T18 results" below |
 | T19 | Run v1 test cases, update traceability | In review (Dec 7). `docs/testing/test-report.md`: TC001 to TC043 run; 38 Pass, 4 Not in v1 (AI advisor), TC030 in T21; one minor defect (#126) |
-| T20 | Security and concurrency test pass | In review: `docs/testing/security-review.md` |
-| T21 | Usability check | Not started |
+| T20 | Security and concurrency test pass | Done (#140): `docs/testing/security-review.md` |
+| T21 | Usability check | In review: `docs/testing/usability-review.md`; TC030 still needs a real first-time user |
 | T22 | Documentation | Ongoing |
 
 ## Funding design (T11, decided Dec 7)
@@ -97,10 +97,12 @@ T17 and T22.
    guided tour (V12). The AI advisor (R2-18) and the R2-17 ideas are for later.
    All ten are merged (#131 to #139).
 2. **T19 test cases and traceability:** done (#127; #126 fixed in #128).
-3. **T20 security and concurrency pass, now:** every endpoint checked for session, CSRF and role
-   (`EndpointSecurityIntegrationTest`), cross-user access and races reviewed. No fixes were
-   needed; findings and open risks in `docs/testing/security-review.md`.
-4. **T21 usability check:** a first-time user goes from sign-up to a first trade without help.
+3. **T20 security and concurrency pass:** done (#140). Every endpoint is checked for session,
+   CSRF and role (`EndpointSecurityIntegrationTest`), and cross-user access and races were
+   reviewed. No fixes were needed; findings and open risks in `docs/testing/security-review.md`.
+4. **T21 usability check, now:** walkthrough, 7 fixes and an accessibility pass in
+   `docs/testing/usability-review.md`. TC030 itself needs a session with a real first-time user
+   (script in section 4 of that doc).
 5. **T17 FastAPI contract stub** (for v2) and **T22 documentation** (READMEs, test report).
 
 ## Known gaps

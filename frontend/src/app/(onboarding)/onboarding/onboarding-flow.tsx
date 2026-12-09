@@ -33,7 +33,7 @@ import {
   type LinkedAccount,
 } from "@/lib/api/client";
 import { useApi } from "@/lib/api/use-api";
-import { validateDepositAmount } from "@/lib/deposit-amount";
+import { MAX_DEPOSIT, validateDepositAmount } from "@/lib/deposit-amount";
 import { formatMoney } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import {
@@ -217,18 +217,18 @@ function LinkBankStep({
   const shownError =
     error ??
     (failed
-      ? "Setting up your sandbox accounts failed. Try again to pick up where it stopped."
+      ? "Setting up your practice accounts failed. Try again to pick up where it stopped."
       : loadError?.message);
 
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-xl">Link a sandbox bank account</CardTitle>
+        <CardTitle className="text-xl">Link your practice bank</CardTitle>
         <CardDescription>
-          Horizon opens a practice checking account at Unit&apos;s sandbox bank
-          and a practice brokerage wallet at Alpaca&apos;s sandbox, then links
-          the two. No real bank is contacted and none of your personal details
-          are sent.
+          {/* Plain words for beginners (T21); the providers are named in the docs */}
+          Horizon opens a test bank account holding practice money and links it
+          to your Horizon wallet. No real bank is contacted and none of your
+          personal details are sent.
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
@@ -246,7 +246,7 @@ function LinkBankStep({
               <span className="text-muted-foreground">
                 {slow
                   ? "This is taking longer than usual. Try again to pick up where it stopped."
-                  : "This usually takes a few seconds. This page moves on by itself, and it keeps going if you leave."}
+                  : "This can take a minute or two. This page moves on by itself, and it keeps going if you leave."}
               </span>
             </p>
           </div>
@@ -281,7 +281,7 @@ function LinkBankStep({
               Opening accounts...
             </>
           ) : settingUp && !slow ? (
-            "Waiting for approval..."
+            "Setting up..."
           ) : failed || error ? (
             "Try again"
           ) : (
@@ -428,7 +428,9 @@ function FundWalletStep({
               ))}
             </div>
             <FieldDescription id="amount-hint">
-              Up to $1,000,000.00 and no more than your bank balance.
+              {balance < MAX_DEPOSIT
+                ? `Up to your bank balance, ${formatMoney(account.bankBalance)}.`
+                : "Up to $1,000,000.00 at once."}
             </FieldDescription>
             <FieldError>{fieldError}</FieldError>
           </Field>

@@ -63,7 +63,7 @@ local stack; **Live** = also checked on https://horizon.shahrez.com.
 | TC027 | AI advisor timeout | Not run: needs the backend-to-FastAPI call from T17, which isn't built; the advisor is v2 | n/a | Not in v1 | Dec 7 | n/a |
 | TC028 | Unauthorized admin access | `AdminIntegrationTest.aTraderIsRefusedAndTheAttemptIsAudited`. Manual: the demo account (a trader) opens /admin and sees "You don't have access to this page"; `FORBIDDEN` rows for `/api/v1/admin/audit` and `/api/v1/admin/demo` are in `audit_log`. Same refusal on live | Live | Pass | Dec 7 | [TC028.png](evidence/TC028.png) |
 | TC029 | Rollback on a database failure | `TradeIntegrationTest.aFailureMidTradeRollsEverythingBack`; `ConversionIntegrationTest.aFailureOnTheBuyLegRollsEverythingBack` | Auto | Pass | Dec 7 | Test |
-| TC030 | Beginner onboarding usability | Not run here: it needs a real first-time user going from register to a funded dashboard without help. Recorded once in T21 (#48) | n/a | Not run (in T21) | Dec 7 | T21 |
+| TC030 | Beginner onboarding usability | Needs a real first-time user going from register to a funded dashboard without help. T21 ran a stand-in walkthrough (sign-up to first trade in 4 to 5 min, 7 fixes) and a script for the real session: `docs/testing/usability-review.md` | n/a | Not run (real user pending) | Dec 8 | T21 |
 | TC031 | Bank token confinement (Unit, was Plaid) | `BankingIntegrationTest.linkOpensBothAccountsAndNeverShowsTheFullNumber`, `anAlpacaFailureReturns502AndARetryResumesWithoutReopeningUnit`, `aUnitFailureReturns502BankProviderError`, `anotherUsersAccountIsNotFound`. Manual: after linking, browser storage is empty, only `XSRF-TOKEN` is readable, and `GET /bank/accounts` returns Horizon's own id, the bank name and the last 4 digits; no Unit or Alpaca id or token | Local | Pass | Dec 7 | Test |
 | TC032 | Login rate limit (F3) | `LoginRateLimitIntegrationTest` (5 tests, see section 3). Manual (test account, through the API): five failed sign-ins, then the right password gets 429 `RATE_LIMITED` "Too many failed sign-in attempts. Try again in 15 minutes."; `LOGIN_FAILED` and `LOGIN_RATE_LIMITED` audited; once the failures were 15 minutes old, sign-in worked again | Local | Pass | Dec 7 | Test |
 | TC033 | Forgot password (F4) | `PasswordResetIntegrationTest` (6 tests). Manual (through the API and Mailpit): a known and an unknown email both get 202, and only the known one receives an email; the link resets the password (204); using it again is refused (400); every refresh session of the account is revoked (0 of 3 left live); the new password signs in. Further reset requests within the window get 429 | Local | Pass | Dec 7 | Test |
@@ -137,7 +137,7 @@ when every v1 case for it passes.
 | NFR-04 Bank token confinement | TC031 | Met |
 | NFR-05 Resilience to provider and database failures | TC012, TC026, TC029 (TC027 is v2) | Met |
 | NFR-06 Performance (about 2 s) | TC023 | Met (local and live, warm; see the TC023 note) |
-| NFR-07 Usability for beginners | TC030 | Open: run in T21 (#48) |
+| NFR-07 Usability for beginners | TC030 | Partly: T21 walkthrough and fixes; real-user TC030 pending (#48) |
 | NFR-08 Practice-mode disclaimer | TC022, TC038 (TC018 is v2) | Met |
 | NFR-09 Audit logging | TC004, TC021, TC028, TC032, TC033, TC034, TC039, TC042, TC043 (TC019 is v2) | Met |
 | NFR-10 AI advisor timeout | TC027 | Not in v1 (v2) |
