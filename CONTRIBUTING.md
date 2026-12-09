@@ -2,7 +2,8 @@
 
 ## Branches
 
-- `main` is protected and always deployable. No direct pushes.
+- `main` is always deployable. No direct pushes: every change goes through a PR. (Branch
+  protection needs GitHub Pro, so this is a team rule, not an enforced setting.)
 - Branch from the latest `main`, named for the requirement:
   `feature/FR-06-trade-engine`, `fix/FR-05-stale-badge`, `docs/test-report`, `chore/ci-cache`.
 - Rebase on `main` before opening a PR. PRs are **squash-merged**.
@@ -24,22 +25,19 @@ A `TODO` must include a name and requirement ID: `// TODO(dmytro, FR-05): ...`
 ## Pull requests
 
 - Fill in the PR template (requirement IDs, test case IDs, screenshots for UI).
-- One approval from someone other than the author. Target turnaround: 24 hours.
-- **Auth, trade engine and database migrations need two approvals**, including
-  Dev (architecture/security) and Dmytro (backend/data). If Dmytro is the author,
-  the second approver is Shahrez or Hersh.
-- Who reviews what: Shahrez's frontend PRs → Dmytro (API use). Dev's and
-  Dmytro's backend PRs → each other. Hersh's docs PRs → anyone.
+- Review plan (original): one approval from someone other than the author, and two for auth,
+  the trade engine and migrations. Since the INFO 4290 build went solo (Shahrez builds every
+  task), a PR is squash-merged once CI is green and Shahrez approves it.
 - Before merge: CI green, all comments resolved, branch up to date with `main`.
 
 ## Required CI checks
 
-| Check         | Runs                                                                          |
-| ------------- | ----------------------------------------------------------------------------- |
-| `frontend`    | ESLint, Prettier, `tsc`, API types vs `docs/openapi.yaml`, build, `npm audit` |
-| `backend`     | Spotless (Google Java Format), unit + Testcontainers tests                    |
-| `ai-service`  | Ruff lint/format, pytest, `pip-audit`                                         |
-| `secret-scan` | gitleaks over the full history                                                |
+| Check         | Runs                                                                                  |
+| ------------- | ------------------------------------------------------------------------------------- |
+| `frontend`    | ESLint, Prettier, `tsc`, Vitest, API types vs `docs/openapi.yaml`, build, `npm audit` |
+| `backend`     | Spotless (Google Java Format), unit + Testcontainers tests                            |
+| `ai-service`  | Ruff lint/format, pytest, `pip-audit`                                                 |
+| `secret-scan` | gitleaks over the full history                                                        |
 
 OWASP Dependency-Check runs weekly (Dependency security workflow). Dependabot
 opens weekly update PRs; review them like any other change.

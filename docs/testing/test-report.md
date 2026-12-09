@@ -1,7 +1,10 @@
 # Horizon test report (T19, #46)
 
-**Status:** run on Dec 7, 2026. All 43 cases have a result (section 1), the traceability table
-is updated (section 2), and one minor defect was found (section 4). Plan:
+**Status:** run on Dec 7, 2026, and brought up to date on Dec 8 (T22): TC030 passed with real
+first-time users, and defect D1 is fixed. All 43 cases have a result (section 1), the
+traceability table is updated (section 2), and the one minor defect is fixed (section 4). Later
+passes: security and concurrency in [`security-review.md`](security-review.md) (T20) and
+usability in [`usability-review.md`](usability-review.md) (T21). Plan:
 [`docs/plans/t19-test-cases.md`](../plans/t19-test-cases.md).
 
 TC001 to TC031 come from the INFO 4190 Final Report, sections 4.2 and 4.3. TC032 onward are new:
@@ -42,7 +45,7 @@ local stack; **Live** = also checked on https://horizon.shahrez.com.
 | TC006 | Logout revocation | `AuthIntegrationTest.logoutClearsCookiesAndRevokesTheSession`, `logoutWhenAlreadySignedOutIsHarmless`. Manual: Log out from the account menu, then /dashboard goes back to the login page | Local | Pass | Dec 7 | Test |
 | TC007 | Link a sandbox bank (Unit, was Plaid) | `BankingIntegrationTest.linkOpensBothAccountsAndNeverShowsTheFullNumber`, `linkingTwiceOpensNothingNew`, `aLinkDoesNotWaitForAchApproval`. Manual: fresh account, Connect bank; "Unit Sandbox Bank Checking ••0886" with $10,000.00 available | Local | Pass | Dec 7 | Test |
 | TC008 | Fund the wallet with 10,000 | `BankingIntegrationTest.fundingMovesMoneyOnceAndAReplayReturnsTheSameDeposit`, `cashIsTheSumOfCreditedDeposits`, `theAchTransferSettlesInTheBackground`. Manual: Add funds $10,000; "Your practice wallet holds $10,000.00"; `DEPOSIT_COMPLETED` audited | Local | Pass | Dec 7 | Test |
-| TC009 | Invalid funding amount (−500) | `BankingIntegrationTest.aBadAmountIsRefused` (parameterized), `moreThanTheBankBalanceIsRefused`. Manual: −500 is refused in the form and the balance is unchanged, but the message is wrong (see defect D1) | Local | Pass, minor defect [#126](https://github.com/Shahrezf/horizon-trading-portal/issues/126) | Dec 7 | Test, #126 |
+| TC009 | Invalid funding amount (−500) | `BankingIntegrationTest.aBadAmountIsRefused` (parameterized), `moreThanTheBankBalanceIsRefused`. Manual: −500 is refused in the form and the balance is unchanged, but the message is wrong (see defect D1) | Local | Pass, minor defect [#126](https://github.com/Shahrezf/horizon-trading-portal/issues/126) (fixed in #128) | Dec 7 | Test, #126 |
 | TC010 | Dashboard loads | `PortfolioIntegrationTest.holdingsAreValuedAtCurrentPricesWithProfitAndLoss`, `aNewUserHasAnEmptyPortfolio`, `anotherUsersCoinsNeverShowUp`, `historyReplaysCashAndCoinsDayByDay`. Manual (demo account): portfolio value, cash, holdings value, BTC/ETH/SOL chart, top movers, 30-day performance, allocation, Watchlist card and holdings table | Local | Pass | Dec 7 | [TC010.png](evidence/TC010.png) |
 | TC011 | Market data loads (BTC page) | `MarketControllerTest.listReturnsQuotesWithDecimalStringsAndFreshness`, `marketDataNeedsASession`; `MarketServiceTest.candlesUseUnixSecondsAndAreCachedPerCoinAndRange`, `seriesUsesUnixSecondsAndIsCachedPerCoin`. Manual: BTC page shows price, 24h change, Live/1D/7D/1M/3M chart, position card and the Buy/Sell/Convert panel | Local | Pass | Dec 7 | [TC011.png](evidence/TC011.png) |
 | TC012 | CoinGecko 429 fallback | `CoinGeckoClientTest.rateLimitBecomesCoinGeckoException`; `MarketServiceTest.failedRefreshServesTheLastGoodPricesFromCache`, `withNothingCachedAFailureServesStaleMockDataForEveryCoin`, `afterAFailureCoinGeckoIsNotCalledAgainUntilTheBackoffPasses`, `seriesFallsBackToStaleMockDataWhenCoinGeckoIsDown`. The manual WireMock 429 run was not needed: the tests drive the same 429 path | Auto | Pass | Dec 7 | Test |
@@ -60,10 +63,10 @@ local stack; **Live** = also checked on https://horizon.shahrez.com.
 | TC024 | Concurrent buy and sell | `TradeIntegrationTest.concurrentBuysNeverSpendMoreThanTheCash` (12 × $3,000 against $10,000: exactly 3 fill), `concurrentSellsNeverSellMoreThanIsHeld` | Auto | Pass | Dec 7 | Test |
 | TC025 | Duplicate submit, one Idempotency-Key | `TradeIntegrationTest.replayingAKeyReturnsTheOriginalReceiptWithoutASecondTrade`, `theSameKeySentTwiceAtOnceTradesOnce`, `reusingAKeyForADifferentOrderIsAConflict`; `ConversionIntegrationTest.replayingAKeyReturnsTheOriginalReceiptWithoutConvertingTwice` | Auto | Pass | Dec 7 | Test |
 | TC026 | Stale market price | `MarketServiceTest.cachedPricesBecomeStaleAfterStaleAfter`, `withNothingCachedTheSavedSnapshotIsServedBeforeMockData`, `anOldSnapshotIsStaleSoTradingStaysPaused`, `tradeQuoteFromMockDataIsStale`; `PriceSnapshotStoreIntegrationTest`; `TradeIntegrationTest.stalePricesPauseTrading` | Auto | Pass | Dec 7 | Test |
-| TC027 | AI advisor timeout | Not run: needs the backend-to-FastAPI call from T17, which isn't built; the advisor is v2 | n/a | Not in v1 | Dec 7 | n/a |
+| TC027 | AI advisor timeout | Not run: needs the backend-to-FastAPI call from T17, which was dropped for v1 (Dec 8); the advisor is v2 | n/a | Not in v1 | Dec 7 | n/a |
 | TC028 | Unauthorized admin access | `AdminIntegrationTest.aTraderIsRefusedAndTheAttemptIsAudited`. Manual: the demo account (a trader) opens /admin and sees "You don't have access to this page"; `FORBIDDEN` rows for `/api/v1/admin/audit` and `/api/v1/admin/demo` are in `audit_log`. Same refusal on live | Live | Pass | Dec 7 | [TC028.png](evidence/TC028.png) |
 | TC029 | Rollback on a database failure | `TradeIntegrationTest.aFailureMidTradeRollsEverythingBack`; `ConversionIntegrationTest.aFailureOnTheBuyLegRollsEverythingBack` | Auto | Pass | Dec 7 | Test |
-| TC030 | Beginner onboarding usability | Needs a real first-time user going from register to a funded dashboard without help. T21 ran a stand-in walkthrough (sign-up to first trade in 4 to 5 min, 7 fixes) and a script for the real session: `docs/testing/usability-review.md` | n/a | Not run (real user pending) | Dec 8 | T21 |
+| TC030 | Beginner onboarding usability | Several real first-time users went through the app from sign-up on their own, without help (reported by Shahrez, Dec 8). Before that, T21's walkthrough fixed 7 rough edges: `docs/testing/usability-review.md` | n/a | Pass | Dec 8 | T21 |
 | TC031 | Bank token confinement (Unit, was Plaid) | `BankingIntegrationTest.linkOpensBothAccountsAndNeverShowsTheFullNumber`, `anAlpacaFailureReturns502AndARetryResumesWithoutReopeningUnit`, `aUnitFailureReturns502BankProviderError`, `anotherUsersAccountIsNotFound`. Manual: after linking, browser storage is empty, only `XSRF-TOKEN` is readable, and `GET /bank/accounts` returns Horizon's own id, the bank name and the last 4 digits; no Unit or Alpaca id or token | Local | Pass | Dec 7 | Test |
 | TC032 | Login rate limit (F3) | `LoginRateLimitIntegrationTest` (5 tests, see section 3). Manual (test account, through the API): five failed sign-ins, then the right password gets 429 `RATE_LIMITED` "Too many failed sign-in attempts. Try again in 15 minutes."; `LOGIN_FAILED` and `LOGIN_RATE_LIMITED` audited; once the failures were 15 minutes old, sign-in worked again | Local | Pass | Dec 7 | Test |
 | TC033 | Forgot password (F4) | `PasswordResetIntegrationTest` (6 tests). Manual (through the API and Mailpit): a known and an unknown email both get 202, and only the known one receives an email; the link resets the password (204); using it again is refused (400); every refresh session of the account is revoked (0 of 3 left live); the new password signs in. Further reset requests within the window get 429 | Local | Pass | Dec 7 | Test |
@@ -78,8 +81,12 @@ local stack; **Live** = also checked on https://horizon.shahrez.com.
 | TC042 | Admin demo reset (FR-12) | `AdminIntegrationTest.theDemoResetRebuildsOnlyTheDemoAccountAndIsAudited`. Not pressed by hand: no local admin account, and on live it would sign out anyone using the demo | Auto | Pass | Dec 7 | Test |
 | TC043 | Admin role from `ADMIN_EMAILS` (FR-12) | `AdminIntegrationTest.adminEmailsIsTheWholeList` and the grant in `setUp`. The restart with and without the variable was not done by hand | Auto | Pass | Dec 7 | Test |
 
-**Summary:** 43 cases. 38 Pass (one with a minor defect, #126), 4 Not in v1 (TC018, TC019, TC020,
-TC027: AI advisor, v2), 1 not run here (TC030, done in T21). No failures.
+**Summary:** 43 cases. 39 Pass (TC009's minor defect #126 is fixed), 4 Not in v1 (TC018, TC019,
+TC020, TC027: AI advisor, v2). No failures.
+
+**Latest automated runs (Dec 8, main after T21):** backend `./mvnw verify` **321 tests, 0
+failures** (T20 added the endpoint security matrix and five concurrency tests); frontend Vitest
+**75 tests, all passed**.
 
 **TC023 note:** the 2 s target is met for warm pages locally. The numbers come from the dev
 server, which compiles a page the first time it is opened and runs each data request twice
@@ -121,7 +128,7 @@ when every v1 case for it passes.
 |---|---|---|
 | FR-01 Account and sign-in | TC001, TC002, TC003, TC006, TC032, TC033, TC034 | Met |
 | FR-02 Link a sandbox bank (Unit, was Plaid) | TC007 | Met |
-| FR-03 Fund the practice wallet | TC008, TC009 | Met (minor message defect #126) |
+| FR-03 Fund the practice wallet | TC008, TC009 | Met (message defect #126 fixed in #128) |
 | FR-04 Dashboard and portfolio | TC010, TC040 | Met |
 | FR-05 Market data | TC011, TC012, TC026, TC035, TC036 | Met |
 | FR-06 Buy and sell (and convert) | TC013, TC014, TC015, TC016, TC024, TC025, TC029, TC037, TC038, TC039 | Met |
@@ -137,7 +144,7 @@ when every v1 case for it passes.
 | NFR-04 Bank token confinement | TC031 | Met |
 | NFR-05 Resilience to provider and database failures | TC012, TC026, TC029 (TC027 is v2) | Met |
 | NFR-06 Performance (about 2 s) | TC023 | Met (local and live, warm; see the TC023 note) |
-| NFR-07 Usability for beginners | TC030 | Partly: T21 walkthrough and fixes; real-user TC030 pending (#48) |
+| NFR-07 Usability for beginners | TC030 | Met: real first-time users, plus T21 fixes (#141) |
 | NFR-08 Practice-mode disclaimer | TC022, TC038 (TC018 is v2) | Met |
 | NFR-09 Audit logging | TC004, TC021, TC028, TC032, TC033, TC034, TC039, TC042, TC043 (TC019 is v2) | Met |
 | NFR-10 AI advisor timeout | TC027 | Not in v1 (v2) |
@@ -198,6 +205,6 @@ TC021 (admin audit view, `AdminIntegrationTest.anAdminSeesSecurityEventsNewestFi
 
 | ID | Case | Defect | Severity | Issue |
 |---|---|---|---|---|
-| D1 | TC009 | A negative deposit (−500) is refused, but the onboarding form says "Use a number with at most 2 decimal places." instead of the "greater than $0.00" message: the minus sign fails the number pattern before the amount check runs | Minor (wording only; no money moves) | [#126](https://github.com/Shahrezf/horizon-trading-portal/issues/126) |
+| D1 | TC009 | A negative deposit (−500) is refused, but the onboarding form says "Use a number with at most 2 decimal places." instead of the "greater than $0.00" message: the minus sign fails the number pattern before the amount check runs | Minor (wording only; no money moves) | [#126](https://github.com/Shahrezf/horizon-trading-portal/issues/126), fixed in #128 |
 
 No case failed.
