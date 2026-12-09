@@ -173,6 +173,32 @@ http://localhost:8000/docs
 Install the git hooks once (secret scan and formatters on every commit): `pip install pre-commit`,
 then `pre-commit install`. Tests and checks for each part are in its own README.
 
+## Using Horizon
+
+A short user guide. Everything is practice money: no real money moves, and nothing in Horizon is
+financial advice.
+
+1. **Create an account.** Open the site, choose **Start practicing**, register, then open the link
+   in the verification email (locally it is in Mailpit at http://localhost:8025) and log in.
+2. **Link the practice bank and fund the wallet.** Onboarding has two steps: **Link bank** connects
+   a Unit sandbox account holding $10,000 of practice money, then **Fund wallet** moves any amount
+   up to that balance into your wallet when you choose **Add funds**. The money is available at once.
+3. **Take the tour.** A short guided tour starts on your first sign-in. Skip it any time and run it
+   again from **Settings > Restart the tour**.
+4. **Find a coin.** **Markets** lists 30 coins at live prices. Search or sort, then open a coin to
+   see its chart (live, 1D to 3M, drag to zoom). **Watch** adds it to the watchlist on your
+   dashboard.
+5. **Trade.** On a coin's page pick **Buy**, **Sell** or **Convert** (swap one coin for another),
+   enter the amount in dollars (USD or CAD, as set in Settings) and choose **Review order**. Nothing happens until you
+   confirm on the review screen. You then get a receipt, which stays under your recent trades.
+6. **Follow your portfolio.** The **Dashboard** shows your cash, coin value and watchlist. The
+   **Portfolio** page shows each holding with its average cost, profit and loss, the allocation
+   chart and your value over 7 days, 1 month or 3 months.
+7. **Make it yours.** In **Settings** change your display name, theme (light, dark or system),
+   currency (USD or CAD) and password, or **Sign out everywhere** to end every session.
+8. **Admin (optional).** Accounts listed in `ADMIN_EMAILS` get an **Admin** page with the audit log
+   of security events and a reset for the demo account.
+
 ## Scope and status
 
 Version 1 delivers FR-01 to FR-08, plus the watchlist (FR-09) and the admin page (FR-12), which
